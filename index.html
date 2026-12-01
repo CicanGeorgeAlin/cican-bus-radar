@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080b10">
+  <meta name="description" content="CICAN BUS RADAR — Dublin public transport live information, routes and arrivals.">
+  <title>CICAN BUS RADAR — Dublin</title>
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="CICAN BUS RADAR home">
+      <span class="brand-mark">C</span>
+      <span><strong>CICAN</strong><small>BUS RADAR</small></span>
+    </a>
+    <div class="top-status"><span class="status-dot"></span><span id="connection-label">CONNECTING</span></div>
+  </header>
+
+  <main class="app-shell">
+    <section class="intro">
+      <div>
+        <p class="eyebrow">DUBLIN · IRELAND</p>
+        <h1>Know where your<br><span>buses are.</span></h1>
+        <p class="intro-copy">A live transport picture for Dublin, built around official NTA information.</p>
+      </div>
+      <div class="live-pill"><span class="pulse"></span> LIVE NETWORK</div>
+    </section>
+
+    <section class="control-panel" aria-label="Map controls">
+      <label class="search-wrap">
+        <span aria-hidden="true">⌕</span>
+        <input id="search" type="search" placeholder="Search route, stop or destination" autocomplete="off">
+      </label>
+      <div class="filters" role="group" aria-label="Transport filters">
+        <button class="filter active" data-filter="all">All services</button>
+        <button class="filter" data-filter="dublin">Dublin Bus</button>
+        <button class="filter" data-filter="goahead">Go-Ahead</button>
+        <button class="filter" data-filter="bus-eireann">Bus Éireann</button>
+      </div>
+    </section>
+
+    <section class="map-card">
+      <div class="map-heading">
+        <div><p class="eyebrow">NETWORK MAP</p><h2>Dublin bus activity</h2></div>
+        <button id="locate" class="icon-button" title="Find my location" aria-label="Find my location">◎</button>
+      </div>
+      <div id="map" role="application" aria-label="Map of Dublin bus activity"></div>
+      <div class="map-legend"><span><i class="legend-dot bus"></i> Bus location</span><span><i class="legend-dot stop"></i> Stop</span></div>
+    </section>
+
+    <section class="stats-grid" aria-label="Network summary">
+      <article class="stat-card"><span class="stat-label">BUSES VISIBLE</span><strong id="bus-count">—</strong><small id="bus-count-note">Waiting for live feed</small></article>
+      <article class="stat-card"><span class="stat-label">DATA SOURCE</span><strong class="source-value">NTA</strong><small>Official transport data</small></article>
+      <article class="stat-card"><span class="stat-label">LAST UPDATE</span><strong id="last-update">—</strong><small id="update-note">Not connected yet</small></article>
+    </section>
+
+    <section class="list-card">
+      <div class="list-heading"><div><p class="eyebrow">VEHICLE FEED</p><h2>Nearby services</h2></div><span id="feed-state" class="feed-state">Awaiting connection</span></div>
+      <div id="vehicle-list" class="vehicle-list"><div class="empty-state"><span class="empty-icon">⌁</span><strong>Live buses will appear here</strong><p>The map interface is ready. The secure NTA feed connection is the next step.</p></div></div>
+    </section>
+
+    <footer class="footer">
+      <p>Transport information provided by the National Transport Authority (NTA), as is. The NTA is not responsible for errors or inaccuracies.</p>
+      <a href="https://www.nationaltransport.ie/" target="_blank" rel="noopener">NTA website ↗</a>
+      <small> C I C A N  ·  BUS RADAR</small>
+    </footer>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="app.js"></script>
+</body>
+</html>
