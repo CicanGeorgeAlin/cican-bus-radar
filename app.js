@@ -481,6 +481,8 @@
   }
 
   function showStop(stop, coordinates) {
+    state.followVehicleId = null;
+    setSourceData("selected-bus", emptyFeatureCollection());
     state.routeFilter = null;
     state.selectedLayer = "all";
     if (map.getLayer("route-lines")) map.setFilter("route-lines", null);
@@ -508,6 +510,7 @@
   }
 
   function showBus(bus, coordinates) {
+    if (state.followVehicleId && state.followVehicleId !== String(bus.id)) state.followVehicleId = null;
     state.selectedStop = null;
     setSourceData("selected-stop", emptyFeatureCollection());
     setSourceData("selected-bus", featureCollection([bus], "bus"));
@@ -540,7 +543,9 @@
     const route = state.routes.find((item) => item.route_id === routeId);
     if (!route) return;
     state.selectedStop = null;
+    state.followVehicleId = null;
     setSourceData("selected-stop", emptyFeatureCollection());
+    setSourceData("selected-bus", emptyFeatureCollection());
     state.routeFilter = routeId;
     state.selectedLayer = "routes";
     applyLayerVisibility();
@@ -912,7 +917,13 @@
     $("zoom-in").addEventListener("click", () => map.zoomIn({ duration: 250 }));
     $("zoom-out").addEventListener("click", () => map.zoomOut({ duration: 250 }));
     $("reset-bearing").addEventListener("click", () => map.easeTo({ bearing: 0, pitch: 0, duration: 300 }));
-    $("close-selected").addEventListener("click", () => { $("selected-card").hidden = true; });
+    $("close-selected").addEventListener("click", () => {
+      $("selected-card").hidden = true;
+      state.selectedStop = null;
+      state.followVehicleId = null;
+      setSourceData("selected-stop", emptyFeatureCollection());
+      setSourceData("selected-bus", emptyFeatureCollection());
+    });
     $("sheet-toggle").addEventListener("click", () => {
       state.expanded = !state.expanded;
       $("bottom-sheet").classList.toggle("expanded", state.expanded);
@@ -929,6 +940,10 @@
       if (event.key === "Escape") {
         $("search-results").hidden = true;
         $("selected-card").hidden = true;
+        state.selectedStop = null;
+        state.followVehicleId = null;
+        setSourceData("selected-stop", emptyFeatureCollection());
+        setSourceData("selected-bus", emptyFeatureCollection());
         $("search").blur();
       }
     });
