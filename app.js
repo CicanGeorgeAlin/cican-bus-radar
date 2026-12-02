@@ -12,7 +12,7 @@
   const $ = (id) => document.getElementById(id);
   const state = {
     stops: [], routes: [], routeShapes: null, routeShapesLoaded: false, routeShapesPromise: null, vehicles: [], selectedLayer: "all", activeTab: "nearby",
-    search: "", routeFilter: null, liveEnabled: false, lastLiveFetch: 0, departures: [], lastTripFetch: 0, tripBusy: false,
+    search: "", routeFilter: null, liveEnabled: false, lastLiveFetch: 0, departures: [], lastTripFetch: 0, tripBusy: false, scheduleShards: new Map(), selectedStop: null,
     liveTimer: null, stopDataReady: false, routeDataReady: false, meta: null,
     userPosition: null, expanded: false, requestBusy: false
   };
@@ -349,8 +349,9 @@
       ["Stop " + safeText(stop.code || stop.id), routes.length + " routes", stop.wheelchair === "1" ? "Wheelchair boarding" : "Accessibility not confirmed"],
       [{ label: "Open directions", href: "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(coordinates[1] + "," + coordinates[0]) }]);
     $("selected-description").textContent = routes.length ? "Routes serving this stop: " + routes.join(", ") + ". Timetable data is supplied by TFI." : "Official scheduled stop. Route associations are not available in this record.";
+    state.selectedStop = stop;
     map.easeTo({ center: coordinates, zoom: Math.max(map.getZoom(), 16), offset: [0, -70] });
-    if (state.activeTab !== "nearby") setTab("nearby");
+    setTab("departures");
   }
 
   function showBus(bus, coordinates) {
@@ -450,8 +451,66 @@
         note.textContent = "Showing the first 120 routes. Use search to find a specific route.";
         container.appendChild(note);
       }
+    } else if (state.selectedStop) {
+      loadStopDepartures(state.selectedStop);
     } else {
       loadTripUpdates();
+    }
+  }
+
+  async function loadScheduleShard(shardId) {
+    const key = String(shardId || "00").padStart(2, "0");
+    if (state.scheduleShards.has(key)) return state.scheduleShards.get(key);
+    const data = await getJson("./data/schedules/" + key + ".json");
+    state.scheduleShards.set(key, data);
+    return data;
+  }
+
+  async function loadStopDepartures(stop) {
+    const container = $("sheet-content");
+    container.innerHTML = '<div class="empty-state"><span class="empty-mark">…</span><div><strong>Loading today’s timetable</strong><p>Reading the official scheduled departures for this stop.</p></div></div>';
+    try {
+      if (state.meta?.service_date) {
+        const today = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Europe/Dublin", year: "numeric", month: "2-digit", day: "2-digit"
+        }).format(new Date());
+        if (today !== state.meta.service_date) {
+          container.innerHTML = '<div class="empty-state"><span class="empty-mark">!</span><div><strong>Today’s timetable is refreshing</strong><p>The published schedule is for ' + safeText(state.meta.service_date) + '. Please check again after the daily official data refresh.</p></div></div>';
+          return;
+        }
+      }
+      const shard = await loadScheduleShard(stop.schedule_shard);
+      const all = Array.isArray(shard[String(stop.id)]) ? shard[String(stop.id)] : [];
+      const now = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Europe/Dublin", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+      }).format(new Date());
+      const upcoming = all.filter((item) => item.time && item.time >= now && !item.time.startsWith("24")).slice(0, 15);
+      container.replaceChildren();
+      const heading = document.createElement("p");
+      heading.className = "sheet-subtitle";
+      heading.textContent = "TODAY’S SCHEDULE · " + safeText(state.meta?.service_date, "Official timetable");
+      container.appendChild(heading);
+      if (!upcoming.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.innerHTML = '<span class="empty-mark">✓</span><div><strong>No more scheduled departures today</strong><p>This is timetable information, not a live vehicle prediction.</p></div>';
+        container.appendChild(empty);
+        return;
+      }
+      upcoming.forEach((item) => {
+        const title = "Route " + safeText(item.route, "Unknown") + (item.headsign ? " · " + item.headsign : "");
+        const subtitle = "Scheduled departure · Stop " + safeText(stop.code || stop.id);
+        container.appendChild(makeRow(title, subtitle, item.time.slice(0, 5), () => {
+          map.easeTo({ center: [stop.lon, stop.lat], zoom: Math.max(map.getZoom(), 16) });
+        }));
+      });
+      const note = document.createElement("p");
+      note.className = "sheet-subtitle";
+      note.textContent = "Scheduled times from the official TFI GTFS dataset. Actual arrivals may differ.";
+      container.appendChild(note);
+    } catch (error) {
+      console.warn("CICAN BUS stop timetable:", error);
+      container.innerHTML = '<div class="empty-state"><span class="empty-mark">!</span><div><strong>Timetable unavailable</strong><p>The scheduled departures for this stop could not be loaded. Please try again.</p></div></div>';
     }
   }
 
