@@ -119,6 +119,9 @@
         "circle-stroke-width": 1.2, "circle-opacity": 0.94
       }
     });
+    map.addSource("selected-stop", { type: "geojson", data: emptyFeatureCollection() });
+    map.addLayer({ id: "selected-stop-ring", type: "circle", source: "selected-stop", paint: { "circle-radius": 13, "circle-color": "#ffe39a", "circle-opacity": 0.18, "circle-stroke-color": "#ffe39a", "circle-stroke-width": 2 } });
+    map.addLayer({ id: "selected-stop-core", type: "circle", source: "selected-stop", paint: { "circle-radius": 5, "circle-color": "#ffe39a", "circle-stroke-color": "#241b08", "circle-stroke-width": 1.5 } });
     map.addSource("routes", { type: "geojson", data: emptyFeatureCollection() });
     map.addLayer({
       id: "route-lines", type: "line", source: "routes",
@@ -487,6 +490,7 @@
     $("selected-description").textContent = (routes.length ? "Routes serving this stop: " + routes.join(", ") + ". " : "Route associations are not available in this record. ") +
       (nearestBus ? "Nearest currently reporting bus on a served route: Route " + safeText(nearestBus.bus.route) + ", approximately " + (nearestBus.distance < 1 ? Math.round(nearestBus.distance * 1000) + " metres" : nearestBus.distance.toFixed(1) + " kilometres") + " away in a straight line. This is not an arrival-time estimate." : "No matching live bus GPS position is currently available.");
     state.selectedStop = stop;
+    setSourceData("selected-stop", featureCollection([{ id: stop.id, lon: coordinates[0], lat: coordinates[1] }], "selected-stop"));
     $("selected-departures").hidden = false;
     $("selected-departures").replaceChildren();
     loadStopDepartures(stop, $("selected-departures"));
@@ -496,6 +500,7 @@
 
   function showBus(bus, coordinates) {
     state.selectedStop = null;
+    setSourceData("selected-stop", emptyFeatureCollection());
     $("selected-departures").hidden = true;
     $("selected-departures").replaceChildren();
     state.routeFilter = null;
@@ -524,6 +529,7 @@
     const route = state.routes.find((item) => item.route_id === routeId);
     if (!route) return;
     state.selectedStop = null;
+    setSourceData("selected-stop", emptyFeatureCollection());
     state.routeFilter = routeId;
     state.selectedLayer = "routes";
     applyLayerVisibility();
@@ -572,6 +578,7 @@
     side.className = "data-row-side";
     side.textContent = right;
     row.append(main, side);
+    row.setAttribute("aria-label", [title, subtitle, right].filter(Boolean).join(" · "));
     row.addEventListener("click", onClick);
     return row;
   }
