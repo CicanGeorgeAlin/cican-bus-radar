@@ -27,7 +27,7 @@ The daily data workflow downloads the official TFI GTFS Schedule archive:
 
 https://www.transportforireland.ie/transitData/Data/GTFS_All.zip
 
-The builder in `scripts/build_gtfs.py` filters the official TFI GTFS Schedule feed to Bus Átha Cliath – Dublin Bus, then extracts its served stops, routes, the most-used route shape per direction, and the current-day scheduled departures in the Dublin metropolitan bounding area. Geometry is simplified and timetable data is partitioned into 128 stop shards to keep each stop lookup small:
+The builder in `scripts/build_gtfs.py` uses the official TFI `GTFS_Realtime.zip` static archive, matching the stop, route and trip identifiers used by the NTA real-time pipeline. It filters to Bus Átha Cliath – Dublin Bus and extracts every unique stop served by those routes, with official stop coordinates copied unchanged from `stops.txt`; it does not clip the operator network to an arbitrary map bounding box. It also builds the active service-day schedule and refuses to publish if that schedule is empty. Geometry is simplified and timetable data is partitioned into 128 stop shards to keep each stop lookup small:
 
 - `data/stops.json`
 - `data/routes.json`
@@ -35,7 +35,7 @@ The builder in `scripts/build_gtfs.py` filters the official TFI GTFS Schedule fe
 - `data/schedules/00.json` through `data/schedules/127.json` (128 compact timetable partitions, fetched only when a stop is opened)
 - `data/meta.json`
 
-The workflow runs daily and can also be started manually from GitHub Actions. A small regression test suite runs before each build. Static schedule data describes planned service and geography; it is not proof that a vehicle is operating. The service date is published in `data/meta.json` and the site refuses to show a stale day's schedule as today's timetable.
+The workflow runs daily and can also be started manually from GitHub Actions. A build is rejected if the official feed produces zero active scheduled departures, preventing an empty timetable from silently replacing a valid one. A small regression test suite runs before each build. Static schedule data describes planned service and geography; it is not proof that a vehicle is operating. The service date is published in `data/meta.json` and the site refuses to show a stale day's schedule as today's timetable.
 
 ### Real-time data
 
