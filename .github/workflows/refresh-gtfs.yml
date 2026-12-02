@@ -1,0 +1,43 @@
+name: Refresh official Dublin bus network data
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gtfs-refresh
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build compact Dublin bus data from official TFI GTFS
+        run: python scripts/build_gtfs.py
+
+      - name: Commit refreshed data when changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/stops.json data/routes.json data/route-shapes.geojson data/meta.json
+          if git diff --cached --quiet; then
+            echo "GTFS data unchanged; no commit required."
+          else
+            git commit -m "Refresh official Dublin bus network data"
+            git push
+          fi
