@@ -16,7 +16,7 @@
     search: "", routeFilter: null, liveEnabled: false, lastLiveFetch: 0, departures: [], lastTripFetch: 0, tripBusy: false, scheduleShards: new Map(), selectedStop: null,
     liveMode: "snapshot", realtimeArrivals: null, realtimeArrivalsFetchedAt: 0,
     liveTimer: null, stopDataReady: false, routeDataReady: false, meta: null,
-    userPosition: null, expanded: false, requestBusy: false
+    userPosition: null, expanded: false, requestBusy: false, followVehicleId: null
   };
 
   const emptyFeatureCollection = () => ({ type: "FeatureCollection", features: [] });
@@ -377,6 +377,15 @@
         Array.isArray(payload?.entity) ? payload.entity.length : 0;
       state.vehicles = vehicles;
       setSourceData("buses", featureCollection(vehicles, "bus"));
+      if (state.followVehicleId) {
+        const followed = vehicles.find((vehicle) => String(vehicle.id) === state.followVehicleId);
+        if (followed) {
+          map.easeTo({ center: [followed.lon, followed.lat], duration: 850, essential: false });
+        } else {
+          state.followVehicleId = null;
+          toast("The followed bus is no longer reporting a fresh GPS position.");
+        }
+      }
       const ageMinutes = Math.max(0, Math.floor((Date.now() - fetchedAt) / 60000));
       if (vehicles.length) {
         $("bus-count").textContent = vehicles.length.toLocaleString();
@@ -419,12 +428,17 @@
     });
     $("selected-actions").replaceChildren();
     actions.forEach((action) => {
-      const link = document.createElement("a");
-      link.textContent = action.label;
-      link.href = action.href;
-      link.target = "_blank";
-      link.rel = "noopener";
-      $("selected-actions").appendChild(link);
+      const control = document.createElement(action.onClick ? "button" : "a");
+      control.textContent = action.label;
+      if (action.onClick) {
+        control.type = "button";
+        control.addEventListener("click", action.onClick);
+      } else {
+        control.href = action.href;
+        control.target = "_blank";
+        control.rel = "noopener";
+      }
+      $("selected-actions").appendChild(control);
     });
     $("selected-card").hidden = false;
   }
@@ -455,7 +469,14 @@
     showSelected("LIVE VEHICLE", "Route " + safeText(bus.route, "Unknown"),
       safeText(bus.destination, "Destination not supplied by the feed"),
       ["Vehicle " + bus.id, safeText(bus.operator, "NTA feed"), "Observed " + time],
-      [{ label: "Open directions", href: "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(coordinates[1] + "," + coordinates[0]) }]);
+      [
+        { label: "Open directions", href: "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(coordinates[1] + "," + coordinates[0]) },
+        { label: state.followVehicleId === String(bus.id) ? "Stop following" : "Follow this bus", onClick: () => {
+          state.followVehicleId = state.followVehicleId === String(bus.id) ? null : String(bus.id);
+          toast(state.followVehicleId ? "Following vehicle " + bus.id + " · map will track fresh GPS updates." : "Live bus following stopped.");
+          showBus(bus, coordinates);
+        }}
+      ]);
     if (state.activeTab === "departures") setTab("nearby");
     map.easeTo({ center: coordinates, zoom: Math.max(map.getZoom(), 15), offset: [0, -70] });
   }
