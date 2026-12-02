@@ -377,3 +377,53 @@ html,body,.app{background:#050505}
 @media(prefers-reduced-motion:reduce){
  .bottom-sheet{transition:none}
 }
+
+/* CICAN refined vector map and mobile hierarchy */
+.map-vignette{background:linear-gradient(180deg,rgba(4,7,13,.28),transparent 25%,transparent 78%,rgba(4,7,13,.2))}
+#bus-labels{display:none}
+.bottom-sheet{height:82px;max-height:82px;overflow:hidden;border:1px solid rgba(255,255,255,.1);border-bottom:0;background:rgba(9,12,18,.94);backdrop-filter:blur(18px)}
+.bottom-sheet .sheet-heading{padding:0 0 8px}
+.bottom-sheet .sheet-heading .eyebrow,.bottom-sheet .sheet-subtitle,.bottom-sheet .network-status,.bottom-sheet .quick-stats,.bottom-sheet .sheet-tabs,.bottom-sheet .sheet-content,.bottom-sheet .sheet-footer{display:none}
+.bottom-sheet .sheet-heading h1{font:18px/1.1 Georgia,"Times New Roman",serif;letter-spacing:-.025em}
+.bottom-sheet .sheet-handle{height:28px}
+.bottom-sheet .sheet-handle:after{content:"EXPLORE NETWORK";display:block;margin:3px auto 0;color:#9da9ba;font-size:8px;letter-spacing:.16em}
+.bottom-sheet.expanded{height:auto;max-height:min(78vh,760px);overflow-y:auto}
+.bottom-sheet.expanded .sheet-heading .eyebrow,.bottom-sheet.expanded .sheet-subtitle,.bottom-sheet.expanded .network-status,.bottom-sheet.expanded .quick-stats,.bottom-sheet.expanded .sheet-tabs,.bottom-sheet.expanded .sheet-content,.bottom-sheet.expanded .sheet-footer{display:flex}
+.bottom-sheet.expanded .sheet-content{display:block}
+.bottom-sheet.expanded .sheet-heading h1{font-size:25px}
+.bottom-sheet.expanded .sheet-handle:after{display:none}
+body:has(.selected-card:not([hidden])) .bottom-sheet{display:none!important}
+.selected-card{background:rgba(9,12,18,.97);border:1px solid rgba(255,255,255,.14);border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.42)}
+.selected-card .eyebrow:before{background:#4d8dff}
+.selected-card .selected-actions button:last-child{background:rgba(77,141,255,.14);border-color:rgba(77,141,255,.38);color:#d9e7ff}
+.selected-departures .sheet-subtitle:first-child:before{background:#4d8dff}
+.departure-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 3px;border-bottom:1px solid rgba(255,255,255,.075)}
+.departure-main{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 8px;min-width:0}
+.departure-route{display:inline-flex;align-items:center;justify-content:center;min-width:48px;padding:5px 7px;border-radius:6px;background:rgba(77,141,255,.16);color:#bcd3ff;font-size:10px;font-weight:800;letter-spacing:.02em}
+.departure-destination{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f4f6fb;font-size:12px;font-weight:600}
+.departure-source{grid-column:1/-1;color:#8793a5;font-size:9px;letter-spacing:.035em}
+.departure-time{flex:0 0 76px;display:grid;gap:3px;text-align:right;font-variant-numeric:tabular-nums}
+.departure-time strong{color:#f5f7fb;font-size:17px;font-weight:650;letter-spacing:-.03em}
+.departure-time small{color:#e8c96c;font-size:9px;font-weight:750;letter-spacing:.07em}
+@media(max-width:849px){
+ .bottom-sheet{left:10px;right:10px;bottom:calc(7px + env(safe-area-inset-bottom));width:auto;height:72px;max-height:72px;padding:0 15px 7px;border:1px solid rgba(255,255,255,.12);border-radius:13px;background:rgba(9,12,18,.94)}
+ .bottom-sheet.expanded{height:calc(100dvh - 76px - env(safe-area-inset-top));max-height:calc(100dvh - 76px - env(safe-area-inset-top));padding-bottom:calc(9px + env(safe-area-inset-bottom))}
+ .bottom-sheet .sheet-heading{padding:0 0 4px}
+ .bottom-sheet .sheet-heading h1{font-size:17px}
+ .bottom-sheet .sheet-handle{height:25px}
+ .bottom-sheet.expanded .sheet-heading{padding:3px 0 11px}
+ .bottom-sheet.expanded .sheet-heading h1{font-size:23px}
+ .bottom-sheet.expanded .quick-stats{display:grid}
+ .bottom-sheet.expanded .sheet-tabs{display:flex}
+ .bottom-sheet.expanded .sheet-footer{display:flex}
+ .selected-card{top:auto;bottom:calc(10px + env(safe-area-inset-bottom));left:10px;right:10px;width:auto;max-height:62dvh;padding:15px 15px 14px;border-radius:17px;overflow:hidden;display:flex;flex-direction:column}
+ .selected-card[hidden]{display:none}
+ .selected-card #selected-description{display:none}
+ .selected-meta{max-height:58px;overflow:auto}
+ .selected-departures{display:block;max-height:38dvh;overflow-y:auto;overscroll-behavior:contain;padding-bottom:5px}
+ .selected-departures[hidden]{display:none}
+ .selected-departures .sheet-subtitle:first-child{position:sticky;top:0;z-index:1;background:#111722}
+ .map-credit{right:8px;bottom:82px!important}
+ body:has(.selected-card:not([hidden])) .map-credit{display:none}
+}
+@media(max-width:380px){.departure-time{flex-basis:68px}.departure-time strong{font-size:15px}.departure-destination{font-size:11px}}
