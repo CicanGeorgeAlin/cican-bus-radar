@@ -449,11 +449,18 @@
     if (map.getLayer("route-lines")) map.setFilter("route-lines", null);
     applyLayerVisibility();
     const routes = Array.isArray(stop.routes) ? stop.routes : [];
+    const nearestBus = state.vehicles
+      .filter((bus) => !routes.length || routes.includes(String(bus.route)))
+      .map((bus) => ({ bus, distance: distanceKm(coordinates, [bus.lon, bus.lat]) }))
+      .sort((a, b) => a.distance - b.distance)[0];
+    const stopChips = ["Stop " + safeText(stop.code || stop.id), routes.length + " routes", stop.wheelchair === "1" ? "Wheelchair boarding" : "Accessibility not confirmed"];
+    if (nearestBus) stopChips.push("Route " + safeText(nearestBus.bus.route) + " · " + (nearestBus.distance < 1 ? Math.round(nearestBus.distance * 1000) + " m" : nearestBus.distance.toFixed(1) + " km") + " away");
     showSelected("BUS STOP", safeText(stop.name, "Unnamed stop"),
       "Official scheduled stop. Live arrival predictions are shown only when the real-time feed supplies matching trip information.",
-      ["Stop " + safeText(stop.code || stop.id), routes.length + " routes", stop.wheelchair === "1" ? "Wheelchair boarding" : "Accessibility not confirmed"],
+      stopChips,
       [{ label: "Open directions", href: "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(coordinates[1] + "," + coordinates[0]) }]);
-    $("selected-description").textContent = routes.length ? "Routes serving this stop: " + routes.join(", ") + ". Timetable data is supplied by TFI." : "Official scheduled stop. Route associations are not available in this record.";
+    $("selected-description").textContent = (routes.length ? "Routes serving this stop: " + routes.join(", ") + ". " : "Route associations are not available in this record. ") +
+      (nearestBus ? "Nearest currently reporting bus on a served route: Route " + safeText(nearestBus.bus.route) + ", approximately " + (nearestBus.distance < 1 ? Math.round(nearestBus.distance * 1000) + " metres" : nearestBus.distance.toFixed(1) + " kilometres") + " away in a straight line. This is not an arrival-time estimate." : "No matching live bus GPS position is currently available.");
     state.selectedStop = stop;
     map.easeTo({ center: coordinates, zoom: Math.max(map.getZoom(), 16), offset: [0, -70] });
     setTab("departures");
