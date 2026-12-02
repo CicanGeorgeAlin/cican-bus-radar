@@ -1,43 +1,91 @@
-# CICAN BUS RADAR
+# CICAN BUS
 
-A mobile-first Dublin public transport map and vehicle information project.
+**Dublin on the move.** A mobile-first, map-first public transport website built by CICAN GEORGE ALIN.
 
-## Project status
+Production website: https://cicangeorgealin.github.io/cican-bus-radar/
 
-The first website interface is committed. It includes a Dublin map, search and operator filters, network summary cards, and a vehicle-feed panel.
+## Product direction
 
-**The live NTA feed is not connected yet.** The interface intentionally does not invent bus locations or arrival predictions. The API connection will be enabled only after the current NTA v2 endpoint, authentication header, response encoding, and fair-use behaviour are verified.
+The website is the primary product. It follows the map-first interaction model established by CICAN DUBLIN: the map is the main screen, with a compact search, simple map layers and a collapsible information panel. A separate native application is not part of this development phase.
 
-## Architecture
+## Current website capabilities
 
-- **GitHub Pages:** public website files in this repository.
-- **Cloudflare Worker:** private server-side gateway for the NTA API. The NTA subscription key must only be stored as a Cloudflare secret, never in this repository or browser JavaScript.
-- **NTA GTFS Realtime:** real-time transport feed.
-- **NTA static GTFS:** routes, stops, trips and timetable reference data.
+- Full-screen Dublin map with responsive mobile and desktop layouts.
+- Search across published bus stops, scheduled routes and available live vehicles.
+- Clustered stop markers to keep the map responsive at city scale.
+- Route geometry displayed on demand rather than drawing every route continuously.
+- Nearby stop list, route catalogue and a separate live-departures state.
+- Location button, zoom controls and route/stop detail cards.
+- Live vehicle positions are shown only when the authenticated NTA Worker is configured and returns valid coordinates.
+- Live refresh is quota-conscious, avoids overlapping requests and pauses while the page is hidden.
 
-GitHub Pages is static hosting; it cannot safely store or use the private NTA API key by itself. A separate server-side service remains necessary for authenticated live data.
+## Data architecture
 
-## Local preview
+### Static network data
 
-Open index.html in a browser or serve this directory with any static web server. The Leaflet map uses OpenStreetMap tiles.
+The daily data workflow downloads the official TFI GTFS Schedule archive:
+
+https://www.transportforireland.ie/transitData/Data/GTFS_All.zip
+
+The builder in `scripts/build_gtfs.py` extracts bus stops and bus routes in the Dublin metropolitan bounding area and creates compact files:
+
+- `data/stops.json`
+- `data/routes.json`
+- `data/route-shapes.geojson`
+- `data/meta.json`
+
+The workflow runs daily and can also be started manually from GitHub Actions. A small regression test suite runs before each build. Static schedule data describes planned service and geography; it is not proof that a vehicle is operating.
+
+### Real-time data
+
+The browser calls the Cloudflare Worker at:
+
+- `/health`
+- `/api/vehicles`
+- `/api/trip-updates` (reserved for verified live departure integration)
+
+The Worker is the only component that should hold the NTA API secret. Never put API keys, tokens or credentials in this public repository or browser code.
+
+**Live GPS is not considered active until the Worker health response reports `configured: true` and the vehicle endpoint returns valid vehicle coordinates.** A missing or stale vehicle observation is not evidence that a bus has been withdrawn or cancelled.
+
+### Current integration status
+
+The website and static-data pipeline are committed. The last known Worker health check returned `configured: false`; therefore live vehicle positions and real-time departures must remain clearly marked as unavailable until the private Worker configuration is completed and verified.
+
+## Testing
+
+Run the static data builder tests:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Build the dataset locally from a downloaded official archive:
+
+```bash
+python scripts/build_gtfs.py GTFS_All.zip data
+```
+
+The GitHub Actions workflow runs the tests before downloading and processing the official feed. The Pages workflow deploys the website after repository updates.
+
+## Licensing and attribution
+
+The TFI/NTA GTFS Schedule dataset is published under Creative Commons Attribution 4.0 (CC BY 4.0). Public-facing use must retain appropriate attribution.
+
+Contains Irish Public Sector Data licensed under a Creative Commons Attribution 4.0 International (CC BY 4.0) licence.
+
+NTA data is provided as is. The National Transport Authority is not responsible for errors or inaccuracies.
+
+Official sources:
+- https://data.gov.ie/dataset/nta-gtfs
+- https://www.transportforireland.ie/transitData/PT_Data.html
+- https://developer.nationaltransport.ie/
+- https://developer.nationaltransport.ie/usagepolicy
+
+Map tiles: © OpenStreetMap contributors; basemap styling by CARTO.
 
 ## Deployment
 
-Enable GitHub Pages for this repository using Settings → Pages → Deploy from a branch → main → /(root). The expected site URL is:
+GitHub Pages is deployed from the repository root using the workflow in `.github/workflows/pages.yml`.
 
-https://cicangeorgealin.github.io/cican-bus-radar/
-
-## NTA data and attribution
-
-NTA GTFS data is provided under its published reuse conditions. Public-facing use must attribute the National Transport Authority, link to the source, and state that the data is provided as is and that NTA is not responsible for errors or inaccuracies.
-
-Official resources:
-- https://developer.nationaltransport.ie/
-- https://developer.nationaltransport.ie/GTFS
-- https://developer.nationaltransport.ie/usagepolicy
-
-The current fair usage policy states that each issued token is restricted to one GTFS Realtime API request every 60 seconds. The application must cache and share feed responses so browser visitors do not each trigger a separate NTA request.
-
-## Security
-
-Never commit API keys, tokens, credentials, or .env files. Configure secrets only in the server-side hosting platform.
+The official network-data refresh is defined in `.github/workflows/refresh-gtfs.yml`.
