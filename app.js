@@ -671,14 +671,17 @@
       if (liveItems.length) {
         const liveHeading = document.createElement("p");
         liveHeading.className = "sheet-subtitle";
-        liveHeading.textContent = "NTA LIVE PREDICTIONS · UPDATED " + new Date(liveStamp).toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Dublin" });
+        liveHeading.textContent = "LIVE PREDICTIONS · UPDATED " + new Date(liveStamp).toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Dublin" });
         container.appendChild(liveHeading);
         liveItems.forEach((item) => {
           const epoch = Number(item.arrivalEpoch);
           const minutes = Math.max(0, Math.ceil((epoch - nowEpoch) / 60));
           const countdown = minutes === 0 ? "DUE" : minutes + " MIN";
+          const clockTime = new Date(epoch * 1000).toLocaleTimeString("en-IE", {
+            hour: "2-digit", minute: "2-digit", timeZone: "Europe/Dublin"
+          });
           const title = "Route " + safeText(item.route, "Unknown") + (item.destination ? " · " + item.destination : "");
-          const subtitle = "NTA predicted arrival · " + safeText(item.operator, "Dublin Bus");
+          const subtitle = "Predicted " + clockTime + " · " + safeText(item.operator, "Dublin Bus");
           container.appendChild(makeRow(title, subtitle, countdown, () => {
             map.easeTo({ center: [stop.lon, stop.lat], zoom: Math.max(map.getZoom(), 16) });
           }));
@@ -698,7 +701,13 @@
       const upcoming = all.filter((item) => item.time && item.time >= now && !item.time.startsWith("24")).slice(0, 15);
       const heading = document.createElement("p");
       heading.className = "sheet-subtitle";
-      heading.textContent = "TODAY’S SCHEDULE · " + safeText(state.meta?.service_date, "Official timetable") + (liveFresh ? " · NO LIVE PREDICTIONS" : " · LIVE FEED UNAVAILABLE");
+      heading.textContent = "SCHEDULED TIMES · " + safeText(state.meta?.service_date, "Official timetable");
+      const availabilityNote = document.createElement("p");
+      availabilityNote.className = "sheet-subtitle";
+      availabilityNote.textContent = liveFresh
+        ? "No live prediction is currently available for this stop. Showing the official timetable."
+        : "Live arrival data is unavailable or out of date. Showing the official timetable.";
+      container.appendChild(availabilityNote);
       container.appendChild(heading);
       if (!upcoming.length) {
         const empty = document.createElement("div");
