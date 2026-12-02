@@ -18,10 +18,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
-SOURCE_URL = "https://www.transportforireland.ie/transitData/Data/GTFS_All.zip"
-# Broad Dublin metropolitan bounding box; this is a geographic filter, not an
-# assertion that every route is exclusively a Dublin service.
-BOUNDS = (52.85, 53.75, -6.85, -5.75)
+SOURCE_URL = "https://www.transportforireland.ie/transitData/Data/GTFS_Realtime.zip"
 
 
 def rows(archive: zipfile.ZipFile, filename: str):
@@ -119,16 +116,14 @@ def build(input_zip: Path, output_dir: Path):
             }
 
         dublin_stops = {}
-        south, north, west, east = BOUNDS
         for r in rows(archive, "stops.txt"):
             try:
                 lat, lon = float(r.get("stop_lat", "")), float(r.get("stop_lon", ""))
             except (TypeError, ValueError):
                 continue
-            if south <= lat <= north and west <= lon <= east:
-                stop_id = r.get("stop_id", "")
-                if stop_id:
-                    dublin_stops[stop_id] = {
+            stop_id = r.get("stop_id", "")
+            if stop_id:
+                dublin_stops[stop_id] = {
                         "id": stop_id,
                         "name": r.get("stop_name", "Unnamed stop"),
                         "lat": lat,
@@ -176,6 +171,9 @@ def build(input_zip: Path, output_dir: Path):
                     })
                     scheduled_departure_count += 1
 
+        if scheduled_departure_count == 0:
+            raise RuntimeError("The official GTFS archive produced zero active Dublin Bus timetable departures; refusing to publish an empty timetable.")
+
         # Keep only stops actually served by the verified Dublin Bus route set.
         dublin_stops = {
             stop_id: stop for stop_id, stop in dublin_stops.items()
@@ -217,8 +215,7 @@ def build(input_zip: Path, output_dir: Path):
                     sequence = int(r.get("shape_pt_sequence", "0"))
                 except (KeyError, ValueError):
                     continue
-                if south <= lat <= north and west <= lon <= east:
-                    shape_points[shape_id].append((sequence, [lon, lat]))
+                shape_points[shape_id].append((sequence, [lon, lat]))
 
         features = []
         for shape_id, points in shape_points.items():
@@ -283,7 +280,7 @@ def build(input_zip: Path, output_dir: Path):
             "source": SOURCE_URL,
             "licence": "Creative Commons Attribution 4.0 (CC BY 4.0)",
             "attribution": "Contains Irish Public Sector Data licensed under a Creative Commons Attribution 4.0 International (CC BY 4.0) licence.",
-            "area": "Dublin Bus stops within the Dublin metropolitan bounding box",
+            "area": "All official stops served by verified Dublin Bus routes",
             "operator_scope": "Bus Átha Cliath – Dublin Bus only",
             "stops": len(stops_out),
             "routes": len(route_catalogue),
