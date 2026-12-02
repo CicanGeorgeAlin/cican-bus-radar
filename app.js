@@ -676,8 +676,8 @@
   }
 
   function gtfsServiceTimeEpoch(clock, serviceDate) {
-    const match = /^(\\d{1,3}):(\\d{2}):(\\d{2})$/.exec(String(clock || ""));
-    if (!match || !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(serviceDate || ""))) return null;
+    const match = /^(\d{1,3}):(\d{2}):(\d{2})$/.exec(String(clock || ""));
+    if (!match || !/^\d{4}-\d{2}-\d{2}$/.test(String(serviceDate || ""))) return null;
     const [year, month, day] = serviceDate.split("-").map(Number);
     const utcMidnight = Date.UTC(year, month - 1, day);
     const parts = new Intl.DateTimeFormat("en-GB", {
