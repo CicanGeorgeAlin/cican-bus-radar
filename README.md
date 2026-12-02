@@ -1,6 +1,6 @@
 # CICAN BUS
 
-**Dublin on the move.** A mobile-first, map-first public transport website built by CICAN GEORGE ALIN.
+**Dublin on the move.** A mobile-first, map-first Dublin Bus tracker built by CICAN GEORGE ALIN.
 
 Production website: https://cicangeorgealin.github.io/cican-bus-radar/
 
@@ -11,7 +11,7 @@ The website is the primary product. It follows the map-first interaction model e
 ## Current website capabilities
 
 - Full-screen Dublin map with responsive mobile and desktop layouts.
-- Search across published bus stops, scheduled routes and available live vehicles.
+- Search across official Dublin Bus stops, routes and available live vehicles.
 - Clustered stop markers to keep the map responsive at city scale.
 - Route geometry is simplified and loaded only when a route is selected, keeping initial mobile downloads small.
 - Nearby stop list, route catalogue, official scheduled departures and fresh NTA arrival predictions at supported stops.
@@ -27,7 +27,7 @@ The daily data workflow downloads the official TFI GTFS Schedule archive:
 
 https://www.transportforireland.ie/transitData/Data/GTFS_All.zip
 
-The builder in `scripts/build_gtfs.py` extracts bus stops, bus routes, the most-used route shape per direction, and the current-day scheduled departures in the Dublin metropolitan bounding area. Geometry is simplified and timetable data is partitioned into 128 stop shards to keep each stop lookup small:
+The builder in `scripts/build_gtfs.py` filters the official TFI GTFS Schedule feed to Bus Átha Cliath – Dublin Bus, then extracts its served stops, routes, the most-used route shape per direction, and the current-day scheduled departures in the Dublin metropolitan bounding area. Geometry is simplified and timetable data is partitioned into 128 stop shards to keep each stop lookup small:
 
 - `data/stops.json`
 - `data/routes.json`
