@@ -78,6 +78,13 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn("NTA LIVE PREDICTIONS", source)
         self.assertIn("TODAY’S SCHEDULE", source)
         self.assertIn('row.setAttribute("aria-label"', source)
+    def test_live_and_scheduled_departure_rows_show_distinct_time_context(self):
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn("Predicted " + " + clockTime", source)
+        self.assertIn("LIVE PREDICTIONS · UPDATED", source)
+        self.assertIn("SCHEDULED TIMES · ", source)
+        self.assertIn("No live prediction is currently available for this stop", source)
+        self.assertIn("Live arrival data is unavailable or out of date", source)
     def test_timetable_downloads_are_small_and_nearby_render_is_bounded(self):
         builder = (ROOT / "scripts" / "build_gtfs.py").read_text(encoding="utf-8")
         source = (ROOT / "app.js").read_text(encoding="utf-8")
