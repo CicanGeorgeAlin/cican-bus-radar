@@ -9,12 +9,13 @@ from __future__ import annotations
 import csv
 import io
 import json
-import os
+import hashlib
 import sys
 import urllib.request
 import zipfile
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 SOURCE_URL = "https://www.transportforireland.ie/transitData/Data/GTFS_All.zip"
@@ -69,6 +70,27 @@ def simplify_coords(coords, tolerance=0.00022):
 
 def build(input_zip: Path, output_dir: Path):
     with zipfile.ZipFile(input_zip) as archive:
+        service_date = datetime.now(ZoneInfo("Europe/Dublin")).date()
+        service_date_key = service_date.strftime("%Y%m%d")
+        weekday_name = service_date.strftime("%A").lower()
+        active_service_ids = set()
+        for row in rows(archive, "calendar.txt"):
+            try:
+                starts = datetime.strptime(row.get("start_date", ""), "%Y%m%d").date()
+                ends = datetime.strptime(row.get("end_date", ""), "%Y%m%d").date()
+            except ValueError:
+                continue
+            if starts <= service_date <= ends and row.get(weekday_name) == "1":
+                active_service_ids.add(row.get("service_id", ""))
+        for row in rows(archive, "calendar_dates.txt"):
+            if row.get("date") != service_date_key:
+                continue
+            service_id = row.get("service_id", "")
+            if row.get("exception_type") == "1":
+                active_service_ids.add(service_id)
+            elif row.get("exception_type") == "2":
+                active_service_ids.discard(service_id)
+
         agencies = {
             r.get("agency_id", ""): r.get("agency_name", "Unknown operator")
             for r in rows(archive, "agency.txt")
@@ -111,6 +133,7 @@ def build(input_zip: Path, output_dir: Path):
                         "code": r.get("stop_code", ""),
                         "wheelchair": r.get("wheelchair_boarding", "0"),
                         "routes": set(),
+                        "schedule_shard": int(hashlib.sha256(stop_id.encode("utf-8")).hexdigest()[:8], 16) % 16,
                     }
 
         trips = {}
@@ -121,17 +144,34 @@ def build(input_zip: Path, output_dir: Path):
                     "route_id": route_id,
                     "shape_id": r.get("shape_id", ""),
                     "direction_id": r.get("direction_id", ""),
+                    "service_id": r.get("service_id", ""),
+                    "headsign": r.get("trip_headsign", ""),
                 }
 
         active_routes = set()
+        departures_by_shard = defaultdict(lambda: defaultdict(list))
+        scheduled_departure_count = 0
         for r in rows(archive, "stop_times.txt"):
             trip = trips.get(r.get("trip_id", ""))
-            stop = dublin_stops.get(r.get("stop_id", ""))
+            stop_id = r.get("stop_id", "")
+            stop = dublin_stops.get(stop_id)
             if not trip or not stop:
                 continue
             route_id = trip["route_id"]
             active_routes.add(route_id)
             stop["routes"].add(route_id)
+            if trip["service_id"] in active_service_ids:
+                departure_time = r.get("departure_time") or r.get("arrival_time", "")
+                if departure_time:
+                    shard = stop["schedule_shard"]
+                    departures_by_shard[shard][stop_id].append({
+                        "time": departure_time,
+                        "route": bus_routes[route_id]["short_name"],
+                        "route_id": route_id,
+                        "headsign": trip["headsign"],
+                        "direction": trip["direction_id"],
+                    })
+                    scheduled_departure_count += 1
 
         # Keep only routes actually serving at least one stop in the Dublin area.
         route_catalogue = []
@@ -197,7 +237,8 @@ def build(input_zip: Path, output_dir: Path):
             if not stop["routes"]:
                 continue
             stops_out.append({
-                **{k: v for k, v in stop.items() if k != "routes"},
+                **{k: v for k, v in stop.items() if k not in ("routes", "schedule_shard")},
+                "schedule_shard": str(stop["schedule_shard"]).zfill(2),
                 "routes": sorted({bus_routes[route_id]["short_name"] for route_id in stop["routes"]}),
             })
         stops_out.sort(key=lambda s: (s["name"].casefold(), s["id"]))
@@ -216,6 +257,18 @@ def build(input_zip: Path, output_dir: Path):
                        ensure_ascii=False, separators=(",", ":")),
             encoding="utf-8",
         )
+        schedule_dir = output_dir / "schedules"
+        schedule_dir.mkdir(parents=True, exist_ok=True)
+        for shard in range(16):
+            shard_data = departures_by_shard.get(shard, {})
+            compact = {
+                stop_id: sorted(items, key=lambda item: item["time"])
+                for stop_id, items in shard_data.items()
+            }
+            (schedule_dir / (str(shard).zfill(2) + ".json")).write_text(
+                json.dumps(compact, ensure_ascii=False, separators=(",", ":")),
+                encoding="utf-8",
+            )
         meta = {
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "source": SOURCE_URL,
@@ -226,6 +279,9 @@ def build(input_zip: Path, output_dir: Path):
             "routes": len(route_catalogue),
             "route_shapes": len(features),
             "route_shape_strategy": "Most frequent shape per route and direction; simplified for mobile rendering",
+            "service_date": service_date.isoformat(),
+            "scheduled_departures": scheduled_departure_count,
+            "schedule_shards": 16,
         }
         (output_dir / "meta.json").write_text(
             json.dumps(meta, indent=2) + "\n", encoding="utf-8"
