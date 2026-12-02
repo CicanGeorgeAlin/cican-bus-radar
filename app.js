@@ -462,9 +462,17 @@
 
   async function loadScheduleShard(shardId) {
     const key = String(shardId || "00").padStart(2, "0");
-    if (state.scheduleShards.has(key)) return state.scheduleShards.get(key);
+    if (state.scheduleShards.has(key)) {
+      const cached = state.scheduleShards.get(key);
+      state.scheduleShards.delete(key);
+      state.scheduleShards.set(key, cached);
+      return cached;
+    }
     const data = await getJson("./data/schedules/" + key + ".json");
     state.scheduleShards.set(key, data);
+    while (state.scheduleShards.size > 3) {
+      state.scheduleShards.delete(state.scheduleShards.keys().next().value);
+    }
     return data;
   }
 
