@@ -36,6 +36,13 @@ class FrontendSmokeTests(unittest.TestCase):
         for asset in parser.assets:
             self.assertTrue((ROOT / asset).exists(), f"Missing local asset: {asset}")
 
+    def test_json_requests_have_a_timeout_and_release_timer(self):
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn("const controller = new AbortController()", source)
+        self.assertIn("const timeout = setTimeout(() => controller.abort(), timeoutMs)", source)
+        self.assertIn("clearTimeout(timeout)", source)
+        self.assertIn("signal: controller.signal", source)
+
     def test_live_feed_is_guarded_and_not_exposed_in_client(self):
         source = (ROOT / "app.js").read_text(encoding="utf-8")
         self.assertIn('health.configured === true', source)
