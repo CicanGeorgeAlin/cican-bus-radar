@@ -355,6 +355,7 @@
   }
 
   function showBus(bus, coordinates) {
+    state.selectedStop = null;
     const time = bus.timestamp ? new Date(bus.timestamp > 1e12 ? bus.timestamp : bus.timestamp * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Time not supplied";
     showSelected("LIVE VEHICLE", "Route " + safeText(bus.route, "Unknown"),
       safeText(bus.destination, "Destination not supplied by the feed"),
@@ -366,6 +367,7 @@
   async function selectRoute(routeId) {
     const route = state.routes.find((item) => item.route_id === routeId);
     if (!route) return;
+    state.selectedStop = null;
     state.routeFilter = routeId;
     state.selectedLayer = "routes";
     applyLayerVisibility();
