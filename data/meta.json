@@ -1,15 +1,15 @@
 {
-  "generated_at": "2026-12-02T13:54:03.036581+00:00",
+  "generated_at": "2026-12-02T14:20:39.630226+00:00",
   "source": "https://www.transportforireland.ie/transitData/Data/GTFS_All.zip",
   "licence": "Creative Commons Attribution 4.0 (CC BY 4.0)",
   "attribution": "Contains Irish Public Sector Data licensed under a Creative Commons Attribution 4.0 International (CC BY 4.0) licence.",
   "area": "Dublin Bus stops within the Dublin metropolitan bounding box",
   "operator_scope": "Bus \u00c1tha Cliath \u2013 Dublin Bus only",
   "stops": 4399,
-  "routes": 128,
-  "route_shapes": 237,
+  "routes": 129,
+  "route_shapes": 239,
   "route_shape_strategy": "Most frequent shape per route and direction; simplified for mobile rendering",
   "service_date": "2026-12-02",
-  "scheduled_departures": 438709,
+  "scheduled_departures": 0,
   "schedule_shards": 128
 }
