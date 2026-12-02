@@ -32,7 +32,7 @@ The builder in `scripts/build_gtfs.py` extracts bus stops, bus routes, the most-
 - `data/stops.json`
 - `data/routes.json`
 - `data/route-shapes.geojson` (simplified route variants, fetched on demand)
-- `data/schedules/00.json` through `data/schedules/127.json` (per-stop schedule shards (128 partitions), fetched only when a stop is opened)
+- `data/schedules/00.json` through `data/schedules/127.json` (128 compact timetable partitions, fetched only when a stop is opened)
 - `data/meta.json`
 
 The workflow runs daily and can also be started manually from GitHub Actions. A small regression test suite runs before each build. Static schedule data describes planned service and geography; it is not proof that a vehicle is operating. The service date is published in `data/meta.json` and the site refuses to show a stale day's schedule as today's timetable.
@@ -48,7 +48,7 @@ If the Worker is not configured or unavailable, the website reads the verified p
 
 That pipeline retrieves official NTA GTFS-Realtime VehiclePositions and TripUpdates using the repository secret `NTA_API_KEY`, validates Dublin Bus route IDs, GPS coordinates and timestamps, and publishes snapshots through GitHub Pages. It waits at least 65 seconds between NTA requests to respect the published token rate limit.
 
-The map polls the published snapshot at a mobile-friendly interval, but only displays GPS observations no older than five minutes and only accepts a snapshot no older than seven minutes. Stale snapshots are hidden and clearly labelled; vehicle positions are never interpolated or invented. NTA arrival predictions are matched to official stop IDs and are displayed only while the arrival snapshot is fresh. Scheduled timetable departures remain available as a separate fallback.
+The upstream NTA snapshot workflow is scheduled every five minutes; the map checks for a newer published snapshot every 65 seconds. It only displays GPS observations no older than five minutes and only accepts a snapshot no older than seven minutes. Stale snapshots are hidden and clearly labelled; vehicle positions are never interpolated or invented. NTA arrival predictions are matched to official stop IDs and are displayed only while the arrival snapshot is fresh. Scheduled timetable departures remain available as a separate fallback.
 
 The NTA API key must never be added to this public repository or browser code.
 
