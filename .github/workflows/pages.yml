@@ -29,11 +29,19 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Check JavaScript syntax
-        run: node --check app.js
+      - name: Check JavaScript syntax (3 passes)
+        run: |
+          for pass in 1 2 3; do
+            echo "JavaScript syntax pass ${pass}/3"
+            node --check app.js
+          done
 
-      - name: Run website smoke tests
-        run: python -m unittest discover -s tests -v
+      - name: Run website smoke tests (3 passes)
+        run: |
+          for pass in 1 2 3; do
+            echo "Website smoke-test pass ${pass}/3"
+            python -m unittest discover -s tests -v || exit 1
+          done
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
