@@ -417,3 +417,121 @@ html,body,.app{background:#050505}
   .selected-card{max-height:calc(100vh - 210px);overflow-y:auto}
   .selected-departures{max-height:36vh;overflow-y:auto}
 }
+
+
+/* CICAN DUBLIN TRANSPORT — transparent, full-screen map experience */
+html,body,.app{background:#10171a}
+.map-vignette{background:linear-gradient(180deg,rgba(0,0,0,.12),transparent 18%,transparent 78%,rgba(0,0,0,.08))}
+.topbar{
+  top:calc(8px + env(safe-area-inset-top));left:10px;right:10px;width:auto;height:44px;
+  padding:0;gap:8px;background:transparent;border:0;backdrop-filter:none;
+}
+.brand,.live-fleet,.topbar-status,.round-control{
+  background:rgba(8,12,13,.48);border:1px solid rgba(255,255,255,.2);
+  border-radius:14px;backdrop-filter:blur(16px);box-shadow:0 5px 20px rgba(0,0,0,.18);
+}
+.brand{height:40px;padding:0 11px;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.brand-word{font-size:12px;letter-spacing:.22em}
+.brand-sub{font-size:7px;letter-spacing:.14em}
+.live-fleet{height:40px;padding:0 9px;gap:5px;border-color:rgba(115,240,197,.28)}
+.live-fleet strong{font-size:15px}
+.live-fleet span{font-size:7px}
+.live-fleet small{display:none}
+.topbar-status{height:34px;margin-left:auto;padding:0 9px;font-size:7px;white-space:nowrap}
+.status-light{width:6px;height:6px}
+.round-control{width:40px;height:40px;flex:0 0 40px;color:#f2f7f4}
+.map-controls{
+  top:calc(61px + env(safe-area-inset-top));left:12px;
+  width:min(340px,calc(100% - 72px));
+}
+.search-box{
+  height:40px;padding:0 11px;gap:8px;border-radius:13px;
+  background:rgba(8,12,13,.48);border:1px solid rgba(255,255,255,.2);
+  box-shadow:0 5px 20px rgba(0,0,0,.16);backdrop-filter:blur(16px)
+}
+.search-icon{font-size:20px}
+.search-box input{font-size:12px}
+.search-box kbd{display:none}
+.layer-switch{gap:5px;margin-top:6px}
+.layer-button{
+  height:29px;padding:0 10px;border-radius:10px;font-size:9px;
+  background:rgba(8,12,13,.48);border-color:rgba(255,255,255,.2);
+  backdrop-filter:blur(16px);box-shadow:0 4px 14px rgba(0,0,0,.12)
+}
+.layer-button.active{background:rgba(245,248,246,.9);color:#101714;border-color:rgba(255,255,255,.8)}
+.map-tools{top:calc(62px + env(safe-area-inset-top));right:12px;gap:5px}
+.map-tool{
+  width:34px;height:34px;border-radius:11px;font-size:18px;
+  background:rgba(8,12,13,.48);border-color:rgba(255,255,255,.2);
+  box-shadow:0 4px 14px rgba(0,0,0,.14);backdrop-filter:blur(16px)
+}
+.bottom-sheet{display:none!important}
+.selected-card{
+  top:auto;left:12px;right:auto;bottom:calc(12px + env(safe-area-inset-bottom));
+  width:min(350px,calc(100% - 24px));max-height:min(44dvh,430px);
+  padding:14px 15px 13px;border:1px solid rgba(255,255,255,.23);
+  border-radius:17px;background:rgba(10,14,15,.76);
+  box-shadow:0 12px 34px rgba(0,0,0,.28);backdrop-filter:blur(18px);
+  overflow-y:auto;overscroll-behavior:contain
+}
+.selected-card[hidden]{display:none}
+.selected-card:before{display:none}
+.selected-close{top:8px;right:10px;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.09);color:#fff}
+.selected-card .eyebrow{font-size:8px;letter-spacing:.16em;color:#d9f0dc}
+.selected-card h2{margin-right:28px;font:600 19px/1.18 Inter,ui-sans-serif,system-ui,sans-serif;letter-spacing:-.025em}
+.selected-card p:not(.eyebrow){font-size:10px;line-height:1.45;color:#d0d8d4}
+.selected-meta{margin-top:9px;gap:5px}
+.meta-chip{padding:5px 7px;border-radius:8px;background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.12);font-size:9px}
+.selected-actions{gap:6px;margin-top:9px}
+.selected-actions a,.selected-actions button{min-height:33px;padding:6px 9px;border-radius:9px;font-size:9px}
+.selected-departures{margin-top:9px;padding-top:8px;max-height:23dvh}
+.selected-departures .data-row{min-height:43px;padding:7px 3px}
+.selected-departures .data-row-main strong{font-size:10px}
+.selected-departures .data-row-main small{font-size:9px}
+.selected-departures .data-row-side{min-width:56px;padding:5px 6px;font-size:10px}
+.map-credit{
+  left:auto;right:8px;top:auto;bottom:calc(7px + env(safe-area-inset-bottom))!important;
+  padding:3px 5px;border:0;border-radius:6px;background:rgba(5,8,9,.35);
+  font-size:7px;backdrop-filter:blur(8px)
+}
+.toast{
+  left:50%;bottom:calc(54px + env(safe-area-inset-bottom));
+  max-width:calc(100% - 24px);border-radius:12px;
+  background:rgba(8,12,13,.78);backdrop-filter:blur(16px)
+}
+@media(max-width:600px){
+  .topbar{top:calc(7px + env(safe-area-inset-top));left:8px;right:8px;height:40px;gap:5px}
+  .brand{height:38px;padding:0 8px;border-radius:11px}
+  .brand-word{font-size:11px}
+  .brand-sub{font-size:6px;max-width:none;display:block}
+  .live-fleet{height:38px;padding:0 7px;border-radius:11px;gap:4px}
+  .live-fleet strong{font-size:14px}
+  .live-fleet span{font-size:6px}
+  .topbar-status{height:31px;padding:0 7px;font-size:6px;max-width:none}
+  .round-control{width:36px;height:36px;flex-basis:36px;border-radius:11px}
+  .map-controls{top:calc(56px + env(safe-area-inset-top));left:10px;width:calc(100% - 62px)}
+  .search-box{height:38px}
+  .layer-button{height:27px;padding:0 9px;font-size:8px}
+  .map-tools{top:calc(57px + env(safe-area-inset-top));right:10px}
+  .map-tool{width:32px;height:32px;border-radius:10px}
+  .selected-card{
+    left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));
+    width:auto;max-height:min(43dvh,390px);padding:12px 13px 11px;border-radius:15px
+  }
+  .selected-card h2{font-size:18px}
+  .selected-departures{max-height:21dvh}
+  .selected-actions a,.selected-actions button{flex:1}
+  .map-credit{right:7px;font-size:6px}
+  .toast{bottom:calc(48px + env(safe-area-inset-bottom))}
+}
+@media(max-width:370px){
+  .topbar-status{display:none}
+  .map-controls{width:calc(100% - 58px)}
+  .brand-sub{display:none}
+}
+@media(min-width:850px){
+  .topbar{left:16px;right:16px}
+  .map-controls{top:64px;left:16px;width:340px}
+  .map-tools{top:64px;right:16px}
+  .selected-card{left:16px;bottom:16px;top:auto}
+}
