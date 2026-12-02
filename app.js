@@ -372,12 +372,21 @@
         }
       }
       const vehicles = normaliseVehicleFeed(payload);
+      const reportedVehicleCount = Array.isArray(payload?.vehicles) ? payload.vehicles.length :
+        Array.isArray(payload?.data?.entity) ? payload.data.entity.length :
+        Array.isArray(payload?.entity) ? payload.entity.length : 0;
       state.vehicles = vehicles;
       setSourceData("buses", featureCollection(vehicles, "bus"));
-      $("bus-count").textContent = vehicles.length.toLocaleString();
       const ageMinutes = Math.max(0, Math.floor((Date.now() - fetchedAt) / 60000));
-      $("last-update").textContent = "GPS " + (ageMinutes ? ageMinutes + " MIN AGO" : "JUST UPDATED");
-      setStatus("online", "LIVE GPS · " + vehicles.length + (ageMinutes ? " · " + ageMinutes + "M" : ""));
+      if (vehicles.length) {
+        $("bus-count").textContent = vehicles.length.toLocaleString();
+        $("last-update").textContent = "GPS " + (ageMinutes ? ageMinutes + " MIN AGO" : "JUST UPDATED");
+        setStatus("online", "LIVE GPS · " + vehicles.length + (ageMinutes ? " · " + ageMinutes + "M" : ""));
+      } else {
+        $("bus-count").textContent = "—";
+        $("last-update").textContent = "NO VERIFIED GPS POSITIONS";
+        setStatus("waiting", reportedVehicleCount ? "NO VERIFIED GPS POSITIONS" : "NO BUSES REPORTED");
+      }
       renderTab();
     } catch (error) {
       console.warn("CICAN BUS live feed:", error);
