@@ -100,9 +100,9 @@
     map.addLayer({
       id: "stop-clusters", type: "circle", source: "stops", filter: ["has", "point_count"],
       paint: {
-        "circle-color": "#9cebd9", "circle-opacity": 0.88,
+        "circle-color": "#ffd45c", "circle-opacity": 0.96,
         "circle-radius": ["step", ["get", "point_count"], 15, 20, 19, 100, 24],
-        "circle-stroke-width": 2, "circle-stroke-color": "#13231f"
+        "circle-stroke-width": 2.5, "circle-stroke-color": "#3a2a08"
       }
     });
     map.addLayer({
@@ -114,8 +114,8 @@
       id: "stop-points", type: "circle", source: "stops", filter: ["!", ["has", "point_count"]],
       minzoom: 12.5,
       paint: {
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 12.5, 2.4, 17, 5],
-        "circle-color": "#f0c77e", "circle-stroke-color": "#2a2114",
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 11.5, 3.2, 14, 4.2, 17, 6],
+        "circle-color": "#ffd45c", "circle-stroke-color": "#3a2a08",
         "circle-stroke-width": 1.2, "circle-opacity": 0.94
       }
     });
@@ -133,8 +133,8 @@
     map.addLayer({
       id: "bus-points", type: "circle", source: "buses",
       paint: {
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 5, 15, 8],
-        "circle-color": "#23b99a", "circle-stroke-color": "#e6fff7",
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 6, 15, 9],
+        "circle-color": "#20d6a5", "circle-stroke-color": "#effff9",
         "circle-stroke-width": 2, "circle-opacity": 1
       }
     });
