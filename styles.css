@@ -171,3 +171,37 @@ button{color:inherit}
  .selected-departures{max-height:27vh}
  .brand-sub{max-width:104px;font-size:8px}
 }
+
+
+/* CICAN DUBLIN TRANSPORT — passenger-first map details */
+.round-control:disabled{opacity:.7;cursor:progress}
+.round-control.locating{color:#8dc5ff;box-shadow:0 0 0 4px #4da3ff22,0 0 24px #4da3ff55}
+.round-control.locating::after{content:"";display:inline-block;width:9px;height:9px;margin-left:4px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:1px;animation:cican-location-spin .8s linear infinite}
+.round-control.located{color:#75baff;border-color:#75baff88;background:#0b1c2d}
+@keyframes cican-location-spin{to{transform:rotate(360deg)}}
+.selected-card{border-color:rgba(255,255,255,.2);box-shadow:0 18px 55px rgba(0,0,0,.58)}
+.selected-card .eyebrow{display:flex;align-items:center;gap:7px}
+.selected-card .eyebrow::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 9px currentColor}
+.selected-card h2{font-size:clamp(18px,4vw,21px);line-height:1.2}
+.selected-meta{gap:6px}
+.meta-chip{font-size:10px;padding:6px 9px}
+.selected-actions a,.selected-actions button{min-height:38px;display:inline-flex;align-items:center;justify-content:center;font-weight:750}
+.selected-actions a:first-child{background:#ffe39a;color:#241b08;border-color:#ffe39a}
+.selected-departures{margin-top:15px;padding-top:13px}
+.selected-departures .sheet-subtitle:first-child{display:flex;align-items:center;gap:7px;margin:0 0 9px;padding:8px 10px;border:1px solid rgba(255,255,255,.09);border-radius:9px;background:rgba(255,255,255,.045);color:#e6eeea;font-size:9px;font-weight:800;letter-spacing:.1em}
+.selected-departures .sheet-subtitle:first-child::before{content:"";width:7px;height:7px;border-radius:50%;background:#ffe39a;flex:0 0 7px}
+.selected-departures .data-row{display:flex;align-items:center;min-height:54px;padding:9px 5px;border-bottom:1px solid rgba(255,255,255,.075);border-radius:7px}
+.selected-departures .data-row:active{background:rgba(255,255,255,.06)}
+.selected-departures .data-row-main strong{font-size:12px;line-height:1.35;color:#f5f8f6}
+.selected-departures .data-row-main small{font-size:10px;line-height:1.4;color:#9daaa4}
+.selected-departures .data-row-side{min-width:66px;padding:7px 8px;border:1px solid rgba(255,227,154,.25);border-radius:8px;background:rgba(255,227,154,.09);font-size:12px;font-variant-numeric:tabular-nums;text-align:center;color:#ffe39a}
+.selected-departures .sheet-subtitle:not(:first-child){margin:10px 2px 3px;color:#aab5b0;font-size:10px;line-height:1.5;letter-spacing:0}
+.selected-departures .empty-state{padding:12px 3px}
+.selected-departures .empty-state strong{font-size:12px}
+.selected-departures .empty-state p{font-size:10px}
+@media(max-width:600px){
+  .selected-card{left:10px;width:calc(100% - 20px);padding:15px 15px 14px}
+  .selected-departures{max-height:30vh}
+  .selected-actions{gap:7px;flex-wrap:wrap}
+  .selected-actions a,.selected-actions button{flex:1}
+}
