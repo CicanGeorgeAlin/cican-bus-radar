@@ -338,7 +338,7 @@
       vehicle.lat >= 51.2 && vehicle.lat <= 55.8 &&
       vehicle.lon >= -11.2 && vehicle.lon <= -5.2 &&
       vehicle.timestamp > 0 && now - vehicle.timestamp <= 300 && now - vehicle.timestamp >= -60 &&
-      (!vehicle.routeId || routeById.has(vehicle.routeId))
+      vehicle.routeId !== "" && routeById.has(vehicle.routeId)
     );
     const unique = new Map();
     valid.forEach((vehicle) => {
@@ -764,11 +764,23 @@
       const nowEpoch = Date.now() / 1000;
       const liveStamp = Date.parse(state.realtimeArrivals?.fetchedAt || "");
       const liveFresh = Number.isFinite(liveStamp) && Date.now() - liveStamp <= 7 * 60 * 1000 && liveStamp <= Date.now() + 60000;
-      const liveItems = liveFresh
+      const servedRoutes = new Set((stop.routes || []).map(String));
+      const rawLiveItems = liveFresh
         ? (state.realtimeArrivals.arrivalsByStop[String(stop.id)] || state.realtimeArrivals.arrivalsByStop[String(stop.code)] || [])
-            .filter((item) => Number(item.arrivalEpoch) > nowEpoch && Number(item.arrivalEpoch) <= nowEpoch + 4 * 3600)
-            .sort((a, b) => Number(a.arrivalEpoch) - Number(b.arrivalEpoch)).slice(0, 12)
         : [];
+      const liveSeen = new Set();
+      const liveItems = rawLiveItems.filter((item) => {
+        const epoch = Number(item.arrivalEpoch);
+        const route = String(item.route || "");
+        const operator = String(item.operator || "").toLocaleLowerCase();
+        if (!Number.isFinite(epoch) || epoch <= nowEpoch || epoch > nowEpoch + 4 * 3600) return false;
+        if (!servedRoutes.has(route) || String(item.routeType || "") !== "3") return false;
+        if (!operator.includes("dublin bus") && !operator.includes("bus átha cliath")) return false;
+        const key = [route, epoch, item.destination || "", item.tripId || ""].join("|");
+        if (liveSeen.has(key)) return false;
+        liveSeen.add(key);
+        return true;
+      }).sort((a, b) => Number(a.arrivalEpoch) - Number(b.arrivalEpoch)).slice(0, 12);
       container.replaceChildren();
       if (liveItems.length) {
         const liveHeading = document.createElement("p");
