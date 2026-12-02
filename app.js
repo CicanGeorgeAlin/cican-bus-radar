@@ -11,7 +11,7 @@
   const LIVE_INTERVAL = 65000;
   const $ = (id) => document.getElementById(id);
   const state = {
-    stops: [], routes: [], routeShapes: null, vehicles: [], selectedLayer: "all", activeTab: "nearby",
+    stops: [], routes: [], routeShapes: null, routeShapesLoaded: false, routeShapesPromise: null, vehicles: [], selectedLayer: "all", activeTab: "nearby",
     search: "", routeFilter: null, liveEnabled: false, lastLiveFetch: 0, departures: [], lastTripFetch: 0, tripBusy: false,
     liveTimer: null, stopDataReady: false, routeDataReady: false, meta: null,
     userPosition: null, expanded: false, requestBusy: false
@@ -198,18 +198,16 @@
 
   async function loadStaticNetwork() {
     try {
-      const [stops, routes, shapes, meta] = await Promise.all([
+      const [stops, routes, meta] = await Promise.all([
         getJson("./data/stops.json"),
         getJson("./data/routes.json"),
-        getJson("./data/route-shapes.geojson"),
         getJson("./data/meta.json")
       ]);
-      if (!Array.isArray(stops) || !Array.isArray(routes) || !shapes || !Array.isArray(shapes.features)) {
+      if (!Array.isArray(stops) || !Array.isArray(routes)) {
         throw new Error("The published GTFS data files have an unexpected format.");
       }
       state.stops = stops;
       state.routes = routes;
-      state.routeShapes = shapes;
       state.meta = meta;
       state.stopDataReady = true;
       state.routeDataReady = true;
@@ -227,6 +225,29 @@
       $("last-update").textContent = "STATIC DATA NOT PUBLISHED";
       setStatus("waiting", "MAP READY · DATA PENDING");
     }
+  }
+
+  async function ensureRouteShapes() {
+    if (state.routeShapesLoaded) return true;
+    if (!state.routeShapesPromise) {
+      state.routeShapesPromise = getJson("./data/route-shapes.geojson")
+        .then((shapes) => {
+          if (!shapes || !Array.isArray(shapes.features)) {
+            throw new Error("The route geometry file has an unexpected format.");
+          }
+          state.routeShapes = shapes;
+          state.routeShapesLoaded = true;
+          setSourceData("routes", shapes);
+          return true;
+        })
+        .catch((error) => {
+          state.routeShapesPromise = null;
+          console.warn("CICAN BUS route geometry:", error);
+          toast("Route geometry could not be loaded. Please try again.");
+          return false;
+        });
+    }
+    return state.routeShapesPromise;
   }
 
   function normaliseVehicleFeed(payload) {
@@ -342,12 +363,14 @@
     map.easeTo({ center: coordinates, zoom: Math.max(map.getZoom(), 15), offset: [0, -70] });
   }
 
-  function selectRoute(routeId) {
+  async function selectRoute(routeId) {
     const route = state.routes.find((item) => item.route_id === routeId);
     if (!route) return;
     state.routeFilter = routeId;
     state.selectedLayer = "routes";
     applyLayerVisibility();
+    const geometryReady = await ensureRouteShapes();
+    if (!geometryReady) return;
     map.setFilter("route-lines", ["==", ["get", "route_id"], routeId]);
     const routeFeatures = (state.routeShapes?.features || []).filter((feature) =>
       String(feature.properties?.route_id) === String(routeId)
