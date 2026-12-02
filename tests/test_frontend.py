@@ -147,13 +147,13 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('while (state.scheduleShards.size > 3)', source)
         self.assertIn('if (nearby.length > 12) nearby.pop()', source)
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_mobile_selected_details_use_full_width_network_drawer(self):
         styles = (ROOT / "styles.css").read_text(encoding="utf-8")
         self.assertIn(".selected-card:before", styles)
         self.assertIn("body:has(.selected-card:not([hidden])) .bottom-sheet", styles)
         self.assertIn("max-height:min(58dvh,620px)", styles)
         self.assertIn(".selected-departures{", styles)
+
+
+if __name__ == "__main__":
+    unittest.main()
