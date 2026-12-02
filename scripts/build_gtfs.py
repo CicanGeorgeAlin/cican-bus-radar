@@ -133,7 +133,7 @@ def build(input_zip: Path, output_dir: Path):
                         "code": r.get("stop_code", ""),
                         "wheelchair": r.get("wheelchair_boarding", "0"),
                         "routes": set(),
-                        "schedule_shard": int(hashlib.sha256(stop_id.encode("utf-8")).hexdigest()[:8], 16) % 16,
+                        "schedule_shard": int(hashlib.sha256(stop_id.encode("utf-8")).hexdigest()[:8], 16) % 128,
                     }
 
         trips = {}
@@ -259,7 +259,7 @@ def build(input_zip: Path, output_dir: Path):
         )
         schedule_dir = output_dir / "schedules"
         schedule_dir.mkdir(parents=True, exist_ok=True)
-        for shard in range(16):
+        for shard in range(128):
             shard_data = departures_by_shard.get(shard, {})
             compact = {
                 stop_id: sorted(items, key=lambda item: item["time"])
@@ -281,7 +281,7 @@ def build(input_zip: Path, output_dir: Path):
             "route_shape_strategy": "Most frequent shape per route and direction; simplified for mobile rendering",
             "service_date": service_date.isoformat(),
             "scheduled_departures": scheduled_departure_count,
-            "schedule_shards": 16,
+            "schedule_shards": 128,
         }
         (output_dir / "meta.json").write_text(
             json.dumps(meta, indent=2) + "\n", encoding="utf-8"
