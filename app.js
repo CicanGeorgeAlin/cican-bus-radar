@@ -152,7 +152,7 @@
       }
     });
     map.addLayer({
-      id: "bus-direction", type: "symbol", source: "buses", minzoom: 12,
+      id: "bus-direction", type: "symbol", source: "buses", minzoom: 14,
       filter: ["all", ["has", "bearing"], ["!=", ["get", "bearing"], null]],
       layout: {
         "text-field": "▲", "text-size": 12,
@@ -163,7 +163,7 @@
       paint: { "text-color": "#ffffff", "text-halo-color": "#101e38", "text-halo-width": 1.5 }
     });
     map.addLayer({
-      id: "bus-labels", type: "symbol", source: "buses", minzoom: 13,
+      id: "bus-labels", type: "symbol", source: "buses", minzoom: 15,
       layout: { "text-field": ["coalesce", ["get", "route"], ["get", "label"], "BUS"], "text-size": 10, "text-offset": [0, 1.6], "text-allow-overlap": false },
       paint: { "text-color": "#ffffff", "text-halo-color": "#101e38", "text-halo-width": 1.5 }
     });
