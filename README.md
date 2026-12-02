@@ -13,8 +13,8 @@ The website is the primary product. It follows the map-first interaction model e
 - Full-screen Dublin map with responsive mobile and desktop layouts.
 - Search across published bus stops, scheduled routes and available live vehicles.
 - Clustered stop markers to keep the map responsive at city scale.
-- Route geometry displayed on demand rather than drawing every route continuously.
-- Nearby stop list, route catalogue and a separate live-departures state.
+- Route geometry is simplified and loaded only when a route is selected, keeping initial mobile downloads small.
+- Nearby stop list, route catalogue and per-stop scheduled departures for the current Dublin service date.
 - Location button, zoom controls and route/stop detail cards.
 - Live vehicle positions are shown only when the authenticated NTA Worker is configured and returns valid coordinates.
 - Live refresh is quota-conscious, avoids overlapping requests and pauses while the page is hidden.
@@ -27,14 +27,15 @@ The daily data workflow downloads the official TFI GTFS Schedule archive:
 
 https://www.transportforireland.ie/transitData/Data/GTFS_All.zip
 
-The builder in `scripts/build_gtfs.py` extracts bus stops and bus routes in the Dublin metropolitan bounding area and creates compact files:
+The builder in `scripts/build_gtfs.py` extracts bus stops, bus routes, the most-used route shape per direction, and the current-day scheduled departures in the Dublin metropolitan bounding area. Geometry is simplified and timetable data is partitioned into 16 stop shards to avoid downloading the entire schedule when the map opens:
 
 - `data/stops.json`
 - `data/routes.json`
-- `data/route-shapes.geojson`
+- `data/route-shapes.geojson` (simplified route variants, fetched on demand)
+- `data/schedules/00.json` through `data/schedules/15.json` (per-stop schedule shards, fetched only when a stop is opened)
 - `data/meta.json`
 
-The workflow runs daily and can also be started manually from GitHub Actions. A small regression test suite runs before each build. Static schedule data describes planned service and geography; it is not proof that a vehicle is operating.
+The workflow runs daily and can also be started manually from GitHub Actions. A small regression test suite runs before each build. Static schedule data describes planned service and geography; it is not proof that a vehicle is operating. The service date is published in `data/meta.json` and the site refuses to show a stale day's schedule as today's timetable.
 
 ### Real-time data
 
