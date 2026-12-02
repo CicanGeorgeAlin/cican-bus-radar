@@ -28,20 +28,7 @@
     maxZoom: 19,
     pitchWithRotate: false,
     dragRotate: false,
-    style: {
-      version: 8,
-      sources: {
-        basemap: {
-          type: "raster",
-          tiles: [
-            "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-          ],
-          tileSize: 256,
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        }
-      },
-      layers: [{ id: "basemap", type: "raster", source: "basemap", paint: { "raster-saturation": -0.82, "raster-brightness-min": 0.08, "raster-brightness-max": 0.76, "raster-contrast": 0.08 } }]
-    },
+    style: "https://tiles.openfreemap.org/styles/dark",
     attributionControl: true,
     cooperativeGestures: true
   });
@@ -138,14 +125,14 @@
       id: "route-lines", type: "line", source: "routes",
       layout: { "line-cap": "round", "line-join": "round", visibility: "none" },
       paint: {
-        "line-color": ["coalesce", ["get", "color"], "#9cebd9"],
+        "line-color": ["coalesce", ["get", "color"], "#8eb5ff"],
         "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.8, 15, 4.5],
         "line-opacity": 0.83
       }
     });
     map.addSource("selected-bus", { type: "geojson", data: emptyFeatureCollection() });
-    map.addLayer({ id: "selected-bus-halo", type: "circle", source: "selected-bus", paint: { "circle-radius": 21, "circle-color": "#20d6a5", "circle-opacity": 0.18 } });
-    map.addLayer({ id: "selected-bus-ring", type: "circle", source: "selected-bus", paint: { "circle-radius": 13, "circle-color": "#20d6a5", "circle-opacity": 0.16, "circle-stroke-color": "#baffeb", "circle-stroke-width": 2.5 } });
+    map.addLayer({ id: "selected-bus-halo", type: "circle", source: "selected-bus", paint: { "circle-radius": 21, "circle-color": "#4d8dff", "circle-opacity": 0.18 } });
+    map.addLayer({ id: "selected-bus-ring", type: "circle", source: "selected-bus", paint: { "circle-radius": 13, "circle-color": "#4d8dff", "circle-opacity": 0.16, "circle-stroke-color": "#d9e7ff", "circle-stroke-width": 2.5 } });
     map.addSource("user-location", { type: "geojson", data: emptyFeatureCollection() });
     map.addLayer({ id: "user-accuracy", type: "fill", source: "user-location", filter: ["==", ["get", "feature_kind"], "accuracy"], paint: { "fill-color": "#4da3ff", "fill-opacity": 0.13 } });
     map.addLayer({ id: "user-accuracy-outline", type: "line", source: "user-location", filter: ["==", ["get", "feature_kind"], "accuracy"], paint: { "line-color": "#75baff", "line-width": 1.5, "line-opacity": 0.72 } });
@@ -154,13 +141,13 @@
     map.addSource("buses", { type: "geojson", data: emptyFeatureCollection() });
     map.addLayer({
       id: "bus-halo", type: "circle", source: "buses",
-      paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 10, 15, 15], "circle-color": "#20d6a5", "circle-opacity": 0.2 }
+      paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 10, 15, 15], "circle-color": "#4d8dff", "circle-opacity": 0.2 }
     });
     map.addLayer({
       id: "bus-points", type: "circle", source: "buses",
       paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 6, 15, 9],
-        "circle-color": "#20d6a5", "circle-stroke-color": "#effff9",
+        "circle-color": "#4d8dff", "circle-stroke-color": "#f5f8ff",
         "circle-stroke-width": 2, "circle-opacity": 1
       }
     });
@@ -173,12 +160,12 @@
         "text-rotation-alignment": "map", "text-allow-overlap": true,
         "text-ignore-placement": true
       },
-      paint: { "text-color": "#ffffff", "text-halo-color": "#06231c", "text-halo-width": 1.5 }
+      paint: { "text-color": "#ffffff", "text-halo-color": "#101e38", "text-halo-width": 1.5 }
     });
     map.addLayer({
       id: "bus-labels", type: "symbol", source: "buses", minzoom: 13,
       layout: { "text-field": ["coalesce", ["get", "route"], ["get", "label"], "BUS"], "text-size": 10, "text-offset": [0, 1.6], "text-allow-overlap": false },
-      paint: { "text-color": "#ffffff", "text-halo-color": "#06231c", "text-halo-width": 1.5 }
+      paint: { "text-color": "#ffffff", "text-halo-color": "#101e38", "text-halo-width": 1.5 }
     });
 
     map.on("click", "stop-clusters", (event) => {
@@ -532,7 +519,7 @@
     const stopChips = ["Stop " + safeText(stop.code || stop.id), routes.length + " routes", stop.wheelchair === "1" ? "Wheelchair boarding" : "Accessibility not confirmed"];
     if (nearestBus) stopChips.push("Route " + safeText(nearestBus.bus.route) + " · " + (nearestBus.distance < 1 ? Math.round(nearestBus.distance * 1000) + " m" : nearestBus.distance.toFixed(1) + " km") + " away");
     showSelected("BUS STOP", safeText(stop.name, "Unnamed stop"),
-      "Official scheduled stop. Live arrival predictions are shown only when the real-time feed supplies matching trip information.",
+      "Routes: " + (routes.length ? routes.join(", ") : "not listed") + (nearestBus ? " · Nearest live bus about " + (nearestBus.distance < 1 ? Math.round(nearestBus.distance * 1000) + " m" : nearestBus.distance.toFixed(1) + " km") + " away" : " · No matching live bus GPS"),
       stopChips,
       [{ label: "Open directions", href: "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(coordinates[1] + "," + coordinates[0]) }]);
     $("selected-description").textContent = (routes.length ? "Routes serving this stop: " + routes.join(", ") + ". " : "Route associations are not available in this record. ") +
@@ -747,6 +734,32 @@
     return (utcMidnight - dublinOffset) / 1000 + serviceSeconds;
   }
 
+  function makeDepartureRow(route, destination, clockTime, countdown, sourceLabel) {
+    const row = document.createElement("div");
+    row.className = "departure-row";
+    const main = document.createElement("div");
+    main.className = "departure-main";
+    const routeLabel = document.createElement("span");
+    routeLabel.className = "departure-route";
+    routeLabel.textContent = route;
+    const destinationLabel = document.createElement("strong");
+    destinationLabel.className = "departure-destination";
+    destinationLabel.textContent = destination || "Destination not supplied";
+    const meta = document.createElement("small");
+    meta.className = "departure-source";
+    meta.textContent = sourceLabel;
+    main.append(routeLabel, destinationLabel, meta);
+    const time = document.createElement("div");
+    time.className = "departure-time";
+    const clock = document.createElement("strong");
+    clock.textContent = clockTime;
+    const relative = document.createElement("small");
+    relative.textContent = countdown;
+    time.append(clock, relative);
+    row.append(main, time);
+    return row;
+  }
+
   async function loadStopDepartures(stop, target = $("sheet-content")) {
     const container = target;
     const requestId = ++state.departureRequestId;
@@ -794,11 +807,9 @@
           const clockTime = new Date(epoch * 1000).toLocaleTimeString("en-IE", {
             hour: "2-digit", minute: "2-digit", timeZone: "Europe/Dublin"
           });
-          const title = "Route " + safeText(item.route, "Unknown") + (item.destination ? " · " + item.destination : "");
-          const subtitle = "Predicted " + clockTime + " · " + safeText(item.operator, "Dublin Bus");
-          container.appendChild(makeRow(title, subtitle, countdown, () => {
-            map.easeTo({ center: [stop.lon, stop.lat], zoom: Math.max(map.getZoom(), 16) });
-          }));
+          container.appendChild(makeDepartureRow("Route " + safeText(item.route, "—"),
+            safeText(item.destination, "Destination not supplied"), clockTime, countdown,
+            "LIVE PREDICTION · " + safeText(item.operator, "Dublin Bus")));
         });
         const liveNote = document.createElement("p");
         liveNote.className = "sheet-subtitle";
@@ -833,14 +844,12 @@
         return;
       }
       upcoming.forEach((item) => {
-        const title = "Route " + safeText(item.route, "Unknown") + (item.headsign ? " · " + item.headsign : "");
         const departureDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Dublin", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(item.departureEpoch * 1000));
         const serviceDayOffset = Math.round((Date.parse(departureDate + "T12:00:00Z") - Date.parse(serviceDate + "T12:00:00Z")) / 86400000);
         const clockTime = new Date(item.departureEpoch * 1000).toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Dublin" });
-        const subtitle = "Scheduled departure · Stop " + safeText(stop.code || stop.id) + (serviceDayOffset > 0 ? " · NEXT DAY" : "");
-        container.appendChild(makeRow(title, subtitle, clockTime, () => {
-          map.easeTo({ center: [stop.lon, stop.lat], zoom: Math.max(map.getZoom(), 16) });
-        }));
+        container.appendChild(makeDepartureRow("Route " + safeText(item.route, "—"),
+          safeText(item.headsign, "Destination not supplied"), clockTime,
+          serviceDayOffset > 0 ? "NEXT DAY" : "SCHEDULED", "OFFICIAL TIMETABLE · STOP " + safeText(stop.code || stop.id)));
       });
       const note = document.createElement("p");
       note.className = "sheet-subtitle";
