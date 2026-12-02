@@ -13,7 +13,7 @@ import os
 import sys
 import urllib.request
 import zipfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -30,6 +30,41 @@ def rows(archive: zipfile.ZipFile, filename: str):
         return
     with io.TextIOWrapper(stream, encoding="utf-8-sig", newline="") as text:
         yield from csv.DictReader(text)
+
+
+
+def simplify_coords(coords, tolerance=0.00022):
+    """Douglas-Peucker simplification in approximate local degree units."""
+    if len(coords) <= 2:
+        return coords
+    lat_factor = 0.60  # cos(latitude) approximation around Dublin
+    points = [(lon * lat_factor, lat) for lon, lat in coords]
+
+    def distance_sq(point, start, end):
+        dx, dy = end[0] - start[0], end[1] - start[1]
+        if dx == 0 and dy == 0:
+            return (point[0] - start[0]) ** 2 + (point[1] - start[1]) ** 2
+        t = ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / (dx * dx + dy * dy)
+        t = max(0.0, min(1.0, t))
+        px, py = start[0] + t * dx, start[1] + t * dy
+        return (point[0] - px) ** 2 + (point[1] - py) ** 2
+
+    keep = [False] * len(coords)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(coords) - 1)]
+    limit = tolerance * tolerance
+    while stack:
+        first, last = stack.pop()
+        max_distance, max_index = limit, None
+        for index in range(first + 1, last):
+            distance = distance_sq(points[index], points[first], points[last])
+            if distance > max_distance:
+                max_distance, max_index = distance, index
+        if max_index is not None:
+            keep[max_index] = True
+            stack.append((first, max_index))
+            stack.append((max_index, last))
+    return [point for index, point in enumerate(coords) if keep[index]]
 
 
 def build(input_zip: Path, output_dir: Path):
@@ -85,6 +120,7 @@ def build(input_zip: Path, output_dir: Path):
                 trips[r.get("trip_id", "")] = {
                     "route_id": route_id,
                     "shape_id": r.get("shape_id", ""),
+                    "direction_id": r.get("direction_id", ""),
                 }
 
         active_routes = set()
@@ -107,10 +143,20 @@ def build(input_zip: Path, output_dir: Path):
             )
             route_catalogue.append(route)
 
-        selected_shapes = {
-            trip["shape_id"] for trip in trips.values()
-            if trip["route_id"] in active_routes and trip["shape_id"]
-        }
+        # Keep the most frequently used shape per route and direction. GTFS can
+        # contain thousands of nearly identical trip variants; drawing all of them
+        # adds little value and is expensive on mobile devices.
+        shape_usage = defaultdict(Counter)
+        for trip in trips.values():
+            if trip["route_id"] in active_routes and trip["shape_id"]:
+                shape_usage[(trip["route_id"], trip["direction_id"])][trip["shape_id"]] += 1
+        shape_routes = defaultdict(set)
+        for (route_id, _direction), counts in shape_usage.items():
+            if counts:
+                selected_shape = counts.most_common(1)[0][0]
+                shape_routes[selected_shape].add(route_id)
+        selected_shapes = set(shape_routes)
+
         shape_points = defaultdict(list)
         if selected_shapes:
             for r in rows(archive, "shapes.txt"):
@@ -125,15 +171,10 @@ def build(input_zip: Path, output_dir: Path):
                 if south <= lat <= north and west <= lon <= east:
                     shape_points[shape_id].append((sequence, [lon, lat]))
 
-        # Map each shape to the route(s) that use it; emit one feature per route/shape.
-        shape_routes = defaultdict(set)
-        for trip in trips.values():
-            if trip["route_id"] in active_routes and trip["shape_id"]:
-                shape_routes[trip["shape_id"]].add(trip["route_id"])
-
         features = []
         for shape_id, points in shape_points.items():
             coords = [point for _, point in sorted(points)]
+            coords = simplify_coords(coords)
             if len(coords) < 2:
                 continue
             for route_id in sorted(shape_routes[shape_id]):
@@ -184,6 +225,7 @@ def build(input_zip: Path, output_dir: Path):
             "stops": len(stops_out),
             "routes": len(route_catalogue),
             "route_shapes": len(features),
+            "route_shape_strategy": "Most frequent shape per route and direction; simplified for mobile rendering",
         }
         (output_dir / "meta.json").write_text(
             json.dumps(meta, indent=2) + "\n", encoding="utf-8"
