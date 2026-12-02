@@ -12,7 +12,7 @@
   const $ = (id) => document.getElementById(id);
   const state = {
     stops: [], routes: [], vehicles: [], selectedLayer: "all", activeTab: "nearby",
-    search: "", routeFilter: null, liveEnabled: false, lastLiveFetch: 0,
+    search: "", routeFilter: null, liveEnabled: false, lastLiveFetch: 0, departures: [], lastTripFetch: 0, tripBusy: false,
     liveTimer: null, stopDataReady: false, routeDataReady: false, meta: null,
     userPosition: null, expanded: false, requestBusy: false
   };
