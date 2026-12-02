@@ -11,7 +11,7 @@
   const LIVE_INTERVAL = 65000;
   const $ = (id) => document.getElementById(id);
   const state = {
-    stops: [], routes: [], vehicles: [], selectedLayer: "all", activeTab: "nearby",
+    stops: [], routes: [], routeShapes: null, vehicles: [], selectedLayer: "all", activeTab: "nearby",
     search: "", routeFilter: null, liveEnabled: false, lastLiveFetch: 0, departures: [], lastTripFetch: 0, tripBusy: false,
     liveTimer: null, stopDataReady: false, routeDataReady: false, meta: null,
     userPosition: null, expanded: false, requestBusy: false
@@ -209,6 +209,7 @@
       }
       state.stops = stops;
       state.routes = routes;
+      state.routeShapes = shapes;
       state.meta = meta;
       state.stopDataReady = true;
       state.routeDataReady = true;
@@ -348,14 +349,19 @@
     state.selectedLayer = "routes";
     applyLayerVisibility();
     map.setFilter("route-lines", ["==", ["get", "route_id"], routeId]);
-    const routeFeatures = map.querySourceFeatures("routes", { filter: ["==", ["get", "route_id"], routeId] });
-    if (routeFeatures.length) {
-      const coords = [];
-      routeFeatures.forEach((feature) => feature.geometry.coordinates.forEach((point) => coords.push(point)));
-      if (coords.length) {
-        const bounds = coords.reduce((b, point) => b.extend(point), new maplibregl.LngLatBounds(coords[0], coords[0]));
-        map.fitBounds(bounds, { padding: { top: 100, bottom: 220, left: 40, right: 40 }, maxZoom: 14.5, duration: 700 });
-      }
+    const routeFeatures = (state.routeShapes?.features || []).filter((feature) =>
+      String(feature.properties?.route_id) === String(routeId)
+    );
+    const coords = [];
+    routeFeatures.forEach((feature) => {
+      const geometry = feature.geometry || {};
+      const lines = geometry.type === "LineString" ? [geometry.coordinates] :
+        geometry.type === "MultiLineString" ? geometry.coordinates : [];
+      lines.forEach((line) => line.forEach((point) => coords.push(point)));
+    });
+    if (coords.length) {
+      const bounds = coords.reduce((b, point) => b.extend(point), new maplibregl.LngLatBounds(coords[0], coords[0]));
+      map.fitBounds(bounds, { padding: { top: 100, bottom: 220, left: 40, right: 40 }, maxZoom: 14.5, duration: 700 });
     }
     showSelected("BUS ROUTE", route.short_name,
       safeText(route.long_name, "Official scheduled bus route") + " · " + safeText(route.agency),
