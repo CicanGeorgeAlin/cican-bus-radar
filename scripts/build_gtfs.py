@@ -95,7 +95,7 @@ def build(input_zip: Path, output_dir: Path):
                 continue
             route_id = trip["route_id"]
             active_routes.add(route_id)
-            stop["routes"].add(bus_routes[route_id]["short_name"])
+            stop["routes"].add(route_id)
 
         # Keep only routes actually serving at least one stop in the Dublin area.
         route_catalogue = []
@@ -103,7 +103,7 @@ def build(input_zip: Path, output_dir: Path):
             route = bus_routes[route_id].copy()
             route["stop_count"] = sum(
                 1 for stop in dublin_stops.values()
-                if route["short_name"] in stop["routes"]
+                if route_id in stop["routes"]
             )
             route_catalogue.append(route)
 
@@ -157,7 +157,7 @@ def build(input_zip: Path, output_dir: Path):
                 continue
             stops_out.append({
                 **{k: v for k, v in stop.items() if k != "routes"},
-                "routes": sorted(stop["routes"]),
+                "routes": sorted({bus_routes[route_id]["short_name"] for route_id in stop["routes"]}),
             })
         stops_out.sort(key=lambda s: (s["name"].casefold(), s["id"]))
         route_catalogue.sort(key=lambda r: (r["short_name"].casefold(), r["agency"]))
