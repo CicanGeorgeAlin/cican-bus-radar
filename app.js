@@ -112,7 +112,7 @@
     });
     map.addLayer({
       id: "stop-points", type: "circle", source: "stops", filter: ["!", ["has", "point_count"]],
-      minzoom: 12.5,
+      minzoom: 11.5,
       paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 11.5, 3.2, 14, 4.2, 17, 6],
         "circle-color": "#ffd45c", "circle-stroke-color": "#3a2a08",
