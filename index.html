@@ -2,74 +2,105 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#080b10">
-  <meta name="description" content="CICAN BUS RADAR — Dublin public transport live information, routes and arrivals.">
-  <title>CICAN BUS RADAR — Dublin</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#050505">
+  <meta name="description" content="CICAN BUS — a map-first view of Dublin bus stops, routes, timetables and verified live vehicle information.">
+  <meta name="author" content="CICAN GEORGE ALIN">
+  <meta property="og:title" content="CICAN BUS — Dublin on the move">
+  <meta property="og:description" content="Explore Dublin bus routes, stops, scheduled services and live vehicle information.">
+  <link rel="canonical" href="https://cicangeorgealin.github.io/cican-bus-radar/">
   <link rel="preconnect" href="https://unpkg.com">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="preconnect" href="https://a.tile.openstreetmap.org">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.12.0/dist/maplibre-gl.css">
   <link rel="stylesheet" href="styles.css">
+  <title>CICAN BUS — Dublin Transport Map</title>
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="#" aria-label="CICAN BUS RADAR home">
-      <span class="brand-mark">C</span>
-      <span><strong>CICAN</strong><small>BUS RADAR</small></span>
-    </a>
-    <div class="top-status"><span class="status-dot"></span><span id="connection-label">CONNECTING</span></div>
-  </header>
+  <main class="app" id="app">
+    <div id="map" role="application" aria-label="Interactive map of Dublin bus stops, routes and live vehicles"></div>
+    <div class="map-vignette" aria-hidden="true"></div>
 
-  <main class="app-shell">
-    <section class="intro">
-      <div>
-        <p class="eyebrow">DUBLIN · IRELAND</p>
-        <h1>Know where your<br><span>buses are.</span></h1>
-        <p class="intro-copy">A live transport picture for Dublin, built around official NTA information.</p>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="CICAN BUS home">
+        <span class="brand-word">CICAN</span>
+        <span class="brand-sub">BUS</span>
+      </a>
+      <div class="topbar-status">
+        <span class="status-light" id="status-light"></span>
+        <span id="connection-label">CONNECTING</span>
       </div>
-      <div class="live-pill"><span class="pulse"></span> LIVE NETWORK</div>
-    </section>
+      <button class="round-control" id="locate" type="button" aria-label="Locate me" title="Locate me">⌖</button>
+    </header>
 
-    <section class="control-panel" aria-label="Map controls">
-      <label class="search-wrap">
-        <span aria-hidden="true">⌕</span>
-        <input id="search" type="search" placeholder="Search route, stop or destination" autocomplete="off">
+    <section class="map-controls" aria-label="Map search and layers">
+      <label class="search-box">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input id="search" type="search" placeholder="Search bus, route or stop" autocomplete="off" spellcheck="false">
+        <kbd>/</kbd>
+        <button id="clear-search" class="clear-search" type="button" aria-label="Clear search" hidden>×</button>
       </label>
-      <div class="filters" role="group" aria-label="Transport filters">
-        <button class="filter active" data-filter="all">All services</button>
-        <button class="filter" data-filter="dublin">Dublin Bus</button>
-        <button class="filter" data-filter="goahead">Go-Ahead</button>
-        <button class="filter" data-filter="bus-eireann">Bus Éireann</button>
+      <div class="layer-switch" role="group" aria-label="Map layers">
+        <button class="layer-button active" data-layer="all" type="button" aria-pressed="true">All</button>
+        <button class="layer-button" data-layer="buses" type="button" aria-pressed="false">Buses</button>
+        <button class="layer-button" data-layer="stops" type="button" aria-pressed="false">Stops</button>
+        <button class="layer-button" data-layer="routes" type="button" aria-pressed="false">Routes</button>
       </div>
+      <div class="search-results" id="search-results" hidden></div>
     </section>
 
-    <section class="map-card">
-      <div class="map-heading">
-        <div><p class="eyebrow">NETWORK MAP</p><h2>Dublin bus activity</h2></div>
-        <button id="locate" class="icon-button" title="Find my location" aria-label="Find my location">◎</button>
+    <div class="map-tools">
+      <button class="map-tool" id="zoom-in" type="button" aria-label="Zoom in">+</button>
+      <button class="map-tool" id="zoom-out" type="button" aria-label="Zoom out">−</button>
+      <button class="map-tool compass" id="reset-bearing" type="button" aria-label="Reset map orientation">N</button>
+    </div>
+
+    <section class="selected-card" id="selected-card" hidden aria-live="polite">
+      <button class="selected-close" id="close-selected" type="button" aria-label="Close details">×</button>
+      <p class="eyebrow" id="selected-kicker">BUS STOP</p>
+      <h2 id="selected-title">Selected place</h2>
+      <p id="selected-description"></p>
+      <div class="selected-meta" id="selected-meta"></div>
+      <div class="selected-actions" id="selected-actions"></div>
+    </section>
+
+    <section class="bottom-sheet" id="bottom-sheet" aria-label="Network information">
+      <button class="sheet-handle" id="sheet-toggle" type="button" aria-label="Expand network panel" aria-expanded="false"><span></span></button>
+      <div class="sheet-heading">
+        <div>
+          <p class="eyebrow">DUBLIN · IRELAND</p>
+          <h1>Move with the city.</h1>
+          <p class="sheet-subtitle">A clear view of the Dublin bus network.</p>
+        </div>
+        <div class="network-status" id="network-status">NETWORK DATA</div>
       </div>
-      <div id="map" role="application" aria-label="Map of Dublin bus activity"></div>
-      <div class="map-legend"><span><i class="legend-dot bus"></i> Bus location</span><span><i class="legend-dot stop"></i> Stop</span></div>
+      <div class="quick-stats">
+        <div><strong id="bus-count">—</strong><span>LIVE BUSES</span></div>
+        <div><strong id="stop-count">—</strong><span>BUS STOPS</span></div>
+        <div><strong id="route-count">—</strong><span>ROUTES</span></div>
+      </div>
+      <div class="sheet-tabs" role="tablist" aria-label="Network information">
+        <button class="sheet-tab active" data-tab="nearby" role="tab" aria-selected="true" type="button">Nearby</button>
+        <button class="sheet-tab" data-tab="routes" role="tab" aria-selected="false" type="button">Routes</button>
+        <button class="sheet-tab" data-tab="departures" role="tab" aria-selected="false" type="button">Departures</button>
+      </div>
+      <div class="sheet-content" id="sheet-content" role="tabpanel">
+        <div class="empty-state">
+          <span class="empty-mark">C</span>
+          <strong>Finding your network</strong>
+          <p>Bus stops and route data will appear here as the official timetable dataset loads.</p>
+        </div>
+      </div>
+      <footer class="sheet-footer">
+        <span>CREATED BY <b>CICAN GEORGE ALIN</b></span>
+        <span id="last-update">WAITING FOR DATA</span>
+      </footer>
     </section>
 
-    <section class="stats-grid" aria-label="Network summary">
-      <article class="stat-card"><span class="stat-label">BUSES VISIBLE</span><strong id="bus-count">—</strong><small id="bus-count-note">Waiting for live feed</small></article>
-      <article class="stat-card"><span class="stat-label">DATA SOURCE</span><strong class="source-value">NTA</strong><small>Official transport data</small></article>
-      <article class="stat-card"><span class="stat-label">LAST UPDATE</span><strong id="last-update">—</strong><small id="update-note">Not connected yet</small></article>
-    </section>
-
-    <section class="list-card">
-      <div class="list-heading"><div><p class="eyebrow">VEHICLE FEED</p><h2>Nearby services</h2></div><span id="feed-state" class="feed-state">Awaiting connection</span></div>
-      <div id="vehicle-list" class="vehicle-list"><div class="empty-state"><span class="empty-icon">⌁</span><strong>Live buses will appear here</strong><p>The map interface is ready. The secure NTA feed connection is the next step.</p></div></div>
-    </section>
-
-    <footer class="footer">
-      <p>Transport information provided by the National Transport Authority (NTA), as is. The NTA is not responsible for errors or inaccuracies.</p>
-      <a href="https://www.nationaltransport.ie/" target="_blank" rel="noopener">NTA website ↗</a>
-      <small> C I C A N  ·  BUS RADAR</small>
-    </footer>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <div class="map-credit">© OpenStreetMap contributors · TFI / NTA data</div>
   </main>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="https://unpkg.com/maplibre-gl@5.12.0/dist/maplibre-gl.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
