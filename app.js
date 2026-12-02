@@ -1,151 +1,575 @@
-/* CICAN BUS RADAR
-   Front-end map shell. Live feed activation is intentionally gated until
-   the NTA v2 endpoint/response format has been verified and the Worker deployed.
+/* CICAN BUS — map-first website
+   Static routes/stops come from the official TFI GTFS schedule feed.
+   Live vehicle positions are shown only when the authenticated NTA Worker
+   reports that its secret is configured and returns valid coordinates.
 */
-const API_BASE = "https://cican-bus-radar-api.george-cican.workers.dev";
-const DUBLIN = [53.3498, -6.2603];
+(() => {
+  "use strict";
 
-const map = L.map("map", { zoomControl: true }).setView(DUBLIN, 12);
-L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19,
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-}).addTo(map);
+  const API_BASE = "https://cican-bus-radar-api.george-cican.workers.dev";
+  const DUBLIN = [-6.2603, 53.3498];
+  const LIVE_INTERVAL = 65000;
+  const $ = (id) => document.getElementById(id);
+  const state = {
+    stops: [], routes: [], vehicles: [], selectedLayer: "all", activeTab: "nearby",
+    search: "", routeFilter: null, liveEnabled: false, lastLiveFetch: 0,
+    liveTimer: null, stopDataReady: false, routeDataReady: false, meta: null,
+    userPosition: null, expanded: false, requestBusy: false
+  };
 
-const busLayer = L.layerGroup().addTo(map);
-const busMarkers = new Map();
-let allVehicles = [];
-let activeFilter = "all";
-let searchTerm = "";
-let lastFetchAt = 0;
+  const emptyFeatureCollection = () => ({ type: "FeatureCollection", features: [] });
+  const map = new maplibregl.Map({
+    container: "map",
+    center: DUBLIN,
+    zoom: 12,
+    minZoom: 9,
+    maxZoom: 19,
+    pitchWithRotate: false,
+    dragRotate: false,
+    style: {
+      version: 8,
+      sources: {
+        basemap: {
+          type: "raster",
+          tiles: [
+            "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png"
+          ],
+          tileSize: 256,
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+        }
+      },
+      layers: [{ id: "basemap", type: "raster", source: "basemap" }]
+    },
+    attributionControl: true,
+    cooperativeGestures: true
+  });
 
-const $ = (id) => document.getElementById(id);
-const connectionLabel = $("connection-label");
-const feedState = $("feed-state");
-
-function setConnection(state, message) {
-  connectionLabel.textContent = message;
-  feedState.textContent = message;
-  const dot = document.querySelector(".status-dot");
-  dot.style.background = state === "online" ? "var(--cyan)" : "var(--amber)";
-}
-
-function vehicleMatches(vehicle) {
-  const operator = String(vehicle.operator || "").toLowerCase();
-  const haystack = [vehicle.route, vehicle.destination, vehicle.id, vehicle.operator]
-    .join(" ").toLowerCase();
-  const filterMatch = activeFilter === "all" ||
-    (activeFilter === "dublin" && operator.includes("dublin")) ||
-    (activeFilter === "goahead" && operator.includes("go-ahead")) ||
-    (activeFilter === "bus-eireann" && operator.includes("bus éireann"));
-  return filterMatch && haystack.includes(searchTerm);
-}
-
-function renderVehicles() {
-  busLayer.clearLayers();
-  busMarkers.clear();
-  const visible = allVehicles.filter(vehicleMatches);
-  $("bus-count").textContent = allVehicles.length ? String(visible.length) : "—";
-  $("bus-count-note").textContent = allVehicles.length ? "Vehicles matching current filters" : "Waiting for verified live feed";
-
-  if (!visible.length) {
-    $("vehicle-list").innerHTML = '<div class="empty-state"><span class="empty-icon">⌁</span><strong>Live buses will appear here</strong><p>No verified vehicle positions are connected yet. We will show actual vehicles only after the NTA feed is confirmed.</p></div>';
-    return;
+  function toast(message) {
+    const node = $("toast");
+    node.textContent = message;
+    node.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => { node.hidden = true; }, 3400);
   }
 
-  $("vehicle-list").innerHTML = "";
-  for (const vehicle of visible) {
-    if (Number.isFinite(vehicle.lat) && Number.isFinite(vehicle.lon)) {
-      const marker = L.circleMarker([vehicle.lat, vehicle.lon], {
-        radius: 7, color: "#b6fff2", weight: 2, fillColor: "#42d8c0", fillOpacity: .95
-      }).bindPopup('<strong>' + escapeHtml(vehicle.route || "Bus") + '</strong><br>' +
-        escapeHtml(vehicle.destination || "Destination unavailable") + '<br>' +
-        escapeHtml(vehicle.operator || "Operator unavailable"));
-      marker.addTo(busLayer);
-      busMarkers.set(vehicle.id, marker);
-    }
-    const row = document.createElement("div");
-    row.className = "vehicle-row";
-    row.innerHTML = '<div class="vehicle-main"><strong>' + escapeHtml(vehicle.route || "Service") +
-      ' · ' + escapeHtml(vehicle.destination || "Destination unavailable") +
-      '</strong><small>' + escapeHtml(vehicle.operator || "Operator unavailable") +
-      ' · Vehicle ' + escapeHtml(vehicle.id || "unknown") +
-      '</small></div><div class="vehicle-meta">ON MAP<small>Position supplied by feed</small></div>';
-    row.addEventListener("click", () => {
-      if (Number.isFinite(vehicle.lat) && Number.isFinite(vehicle.lon)) {
-        map.setView([vehicle.lat, vehicle.lon], 16);
-        const marker = busMarkers.get(vehicle.id);
-        if (marker) marker.openPopup();
+  function setStatus(kind, label) {
+    $("connection-label").textContent = label;
+    const light = $("status-light");
+    light.classList.toggle("online", kind === "online");
+    light.classList.toggle("error", kind === "error");
+    $("network-status").textContent = label;
+  }
+
+  async function getJson(url, options = {}) {
+    const response = await fetch(url, {
+      cache: options.cache || "default",
+      headers: { Accept: "application/json" },
+      signal: options.signal
+    });
+    if (!response.ok) throw new Error("HTTP " + response.status + " for " + url);
+    return response.json();
+  }
+
+  function featureCollection(items, kind) {
+    return {
+      type: "FeatureCollection",
+      features: items.map((item) => ({
+        type: "Feature",
+        properties: { ...item, feature_kind: kind },
+        geometry: {
+          type: "Point",
+          coordinates: [Number(item.lon ?? item.longitude), Number(item.lat ?? item.latitude)]
+        }
+      })).filter((feature) =>
+        Number.isFinite(feature.geometry.coordinates[0]) &&
+        Number.isFinite(feature.geometry.coordinates[1]) &&
+        Math.abs(feature.geometry.coordinates[0]) <= 180 &&
+        Math.abs(feature.geometry.coordinates[1]) <= 90
+      )
+    };
+  }
+
+  function addMapLayers() {
+    map.addSource("stops", {
+      type: "geojson", data: emptyFeatureCollection(),
+      cluster: true, clusterRadius: 42, clusterMaxZoom: 14,
+      promoteId: "id"
+    });
+    map.addLayer({
+      id: "stop-clusters", type: "circle", source: "stops", filter: ["has", "point_count"],
+      paint: {
+        "circle-color": "#9cebd9", "circle-opacity": 0.88,
+        "circle-radius": ["step", ["get", "point_count"], 15, 20, 19, 100, 24],
+        "circle-stroke-width": 2, "circle-stroke-color": "#13231f"
       }
     });
-    $("vehicle-list").appendChild(row);
-  }
-}
-
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  })[char]);
-}
-
-// This parser will be connected to the confirmed NTA JSON response schema.
-// It deliberately does not guess protobuf field mappings.
-function normaliseVehicleFeed(payload) {
-  if (Array.isArray(payload.vehicles)) return payload.vehicles;
-  if (Array.isArray(payload.data)) return payload.data;
-  throw new Error("Unrecognised NTA vehicle feed format");
-}
-
-async function refreshVehicles() {
-  const now = Date.now();
-  if (now - lastFetchAt < 60000) {
-    setConnection("waiting", "NTA refresh limit");
-    return;
-  }
-  lastFetchAt = now;
-  try {
-    const response = await fetch(API_BASE + "/api/vehicles", {
-      headers: { "Accept": "application/json" }
+    map.addLayer({
+      id: "stop-cluster-count", type: "symbol", source: "stops", filter: ["has", "point_count"],
+      layout: { "text-field": ["to-string", ["get", "point_count_abbreviated"]], "text-size": 10 },
+      paint: { "text-color": "#10211d" }
     });
-    if (!response.ok) throw new Error("Worker returned HTTP " + response.status);
-    const payload = await response.json();
-    allVehicles = normaliseVehicleFeed(payload);
-    $("last-update").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    $("update-note").textContent = "Feed response received";
-    setConnection("online", "FEED CONNECTED");
-    renderVehicles();
-  } catch (error) {
-    setConnection("waiting", "AWAITING NTA CONNECTION");
-    $("update-note").textContent = "Live feed not yet configured";
-    console.info("CICAN BUS RADAR feed is not active yet:", error.message);
-  }
-}
+    map.addLayer({
+      id: "stop-points", type: "circle", source: "stops", filter: ["!", ["has", "point_count"]],
+      minzoom: 12.5,
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 12.5, 2.4, 17, 5],
+        "circle-color": "#f0c77e", "circle-stroke-color": "#2a2114",
+        "circle-stroke-width": 1.2, "circle-opacity": 0.94
+      }
+    });
+    map.addSource("routes", { type: "geojson", data: emptyFeatureCollection() });
+    map.addLayer({
+      id: "route-lines", type: "line", source: "routes",
+      layout: { "line-cap": "round", "line-join": "round", visibility: "none" },
+      paint: {
+        "line-color": ["coalesce", ["get", "color"], "#9cebd9"],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.8, 15, 4.5],
+        "line-opacity": 0.83
+      }
+    });
+    map.addSource("buses", { type: "geojson", data: emptyFeatureCollection() });
+    map.addLayer({
+      id: "bus-points", type: "circle", source: "buses",
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 5, 15, 8],
+        "circle-color": "#23b99a", "circle-stroke-color": "#e6fff7",
+        "circle-stroke-width": 2, "circle-opacity": 1
+      }
+    });
+    map.addLayer({
+      id: "bus-labels", type: "symbol", source: "buses", minzoom: 13,
+      layout: { "text-field": ["coalesce", ["get", "route"], ["get", "label"], "BUS"], "text-size": 10, "text-offset": [0, 1.6], "text-allow-overlap": false },
+      paint: { "text-color": "#ffffff", "text-halo-color": "#06231c", "text-halo-width": 1.5 }
+    });
 
-document.querySelectorAll(".filter").forEach((button) => {
-  button.addEventListener("click", () => {
-    document.querySelectorAll(".filter").forEach((item) => item.classList.remove("active"));
-    button.classList.add("active");
-    activeFilter = button.dataset.filter;
-    renderVehicles();
+    map.on("click", "stop-clusters", (event) => {
+      const features = map.queryRenderedFeatures(event.point, { layers: ["stop-clusters"] });
+      if (!features.length) return;
+      const clusterId = features[0].properties.cluster_id;
+      map.getSource("stops").getClusterExpansionZoom(clusterId, (error, zoom) => {
+        if (!error) map.easeTo({ center: features[0].geometry.coordinates, zoom });
+      });
+    });
+    map.on("click", "stop-points", (event) => {
+      const feature = event.features && event.features[0];
+      if (feature) showStop(feature.properties, feature.geometry.coordinates);
+    });
+    map.on("click", "bus-points", (event) => {
+      const feature = event.features && event.features[0];
+      if (feature) showBus(feature.properties, feature.geometry.coordinates);
+    });
+    map.on("click", "route-lines", (event) => {
+      const feature = event.features && event.features[0];
+      if (feature) selectRoute(feature.properties.route_id);
+    });
+    ["stop-clusters", "stop-points", "bus-points", "route-lines"].forEach((layer) => {
+      map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; });
+    });
+  }
+
+  function applyLayerVisibility() {
+    if (!map.getLayer("stop-points")) return;
+    const layer = state.selectedLayer;
+    const showStops = layer === "all" || layer === "stops";
+    const showBuses = layer === "all" || layer === "buses";
+    const showRoutes = layer === "routes" || Boolean(state.routeFilter);
+    ["stop-points", "stop-clusters", "stop-cluster-count"].forEach((id) =>
+      map.setLayoutProperty(id, "visibility", showStops ? "visible" : "none"));
+    ["bus-points", "bus-labels"].forEach((id) =>
+      map.setLayoutProperty(id, "visibility", showBuses ? "visible" : "none"));
+    map.setLayoutProperty("route-lines", "visibility", showRoutes ? "visible" : "none");
+    document.querySelectorAll(".layer-button").forEach((button) => {
+      const active = button.dataset.layer === layer;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+  }
+
+  function safeText(value, fallback = "Not available") {
+    const text = value === undefined || value === null ? "" : String(value).trim();
+    return text || fallback;
+  }
+
+  function setSourceData(id, data) {
+    const source = map.getSource(id);
+    if (source) source.setData(data);
+  }
+
+  async function loadStaticNetwork() {
+    try {
+      const [stops, routes, shapes, meta] = await Promise.all([
+        getJson("./data/stops.json"),
+        getJson("./data/routes.json"),
+        getJson("./data/route-shapes.geojson"),
+        getJson("./data/meta.json")
+      ]);
+      if (!Array.isArray(stops) || !Array.isArray(routes) || !shapes || !Array.isArray(shapes.features)) {
+        throw new Error("The published GTFS data files have an unexpected format.");
+      }
+      state.stops = stops;
+      state.routes = routes;
+      state.meta = meta;
+      state.stopDataReady = true;
+      state.routeDataReady = true;
+      setSourceData("stops", featureCollection(stops, "stop"));
+      setSourceData("routes", shapes);
+      $("stop-count").textContent = stops.length.toLocaleString();
+      $("route-count").textContent = routes.length.toLocaleString();
+      $("last-update").textContent = "TIMETABLE DATA " + new Date(meta.generated_at).toLocaleDateString();
+      setStatus("waiting", "SCHEDULE DATA READY");
+      renderTab();
+      renderSearch();
+    } catch (error) {
+      console.warn("CICAN BUS static network data:", error);
+      $("sheet-content").innerHTML = '<div class="empty-state"><span class="empty-mark">!</span><div><strong>Network dataset is being prepared</strong><p>The map is ready. Official stop and route data will appear after the first GTFS refresh completes.</p></div></div>';
+      $("last-update").textContent = "STATIC DATA NOT PUBLISHED";
+      setStatus("waiting", "MAP READY · DATA PENDING");
+    }
+  }
+
+  function normaliseVehicleFeed(payload) {
+    const list = Array.isArray(payload) ? payload :
+      Array.isArray(payload.vehicles) ? payload.vehicles :
+      Array.isArray(payload.data) ? payload.data : null;
+    if (!list) throw new Error("The live vehicle response is not a recognised vehicle array.");
+    return list.map((item) => {
+      const position = item.position || item.vehicle_position || {};
+      const lat = Number(item.lat ?? item.latitude ?? position.latitude);
+      const lon = Number(item.lon ?? item.longitude ?? position.longitude);
+      return {
+        id: safeText(item.id ?? item.vehicle_id ?? item.vehicle?.id, "unknown"),
+        route: safeText(item.route ?? item.route_short_name ?? item.trip?.route_id, ""),
+        destination: safeText(item.destination ?? item.headsign ?? item.trip?.schedule_relationship, ""),
+        operator: safeText(item.operator ?? item.agency_name, "NTA feed"),
+        timestamp: Number(item.timestamp ?? item.observed_at ?? item.position?.timestamp ?? 0),
+        lat, lon
+      };
+    }).filter((vehicle) =>
+      vehicle.id !== "unknown" &&
+      Number.isFinite(vehicle.lat) && Number.isFinite(vehicle.lon) &&
+      Math.abs(vehicle.lat) <= 90 && Math.abs(vehicle.lon) <= 180
+    );
+  }
+
+  async function checkLiveService() {
+    try {
+      const health = await getJson(API_BASE + "/health", { cache: "no-store" });
+      state.liveEnabled = health.configured === true;
+      if (!state.liveEnabled) {
+        setStatus("waiting", "LIVE FEED NOT CONFIGURED");
+        $("bus-count").textContent = "—";
+        return false;
+      }
+      setStatus("online", "LIVE FEED AVAILABLE");
+      return true;
+    } catch (error) {
+      state.liveEnabled = false;
+      setStatus("error", "LIVE FEED UNREACHABLE");
+      console.info("CICAN BUS health check:", error.message);
+      return false;
+    }
+  }
+
+  async function refreshLiveVehicles(force = false) {
+    if (!state.liveEnabled || state.requestBusy || document.hidden) return;
+    const now = Date.now();
+    if (!force && now - state.lastLiveFetch < LIVE_INTERVAL) return;
+    state.requestBusy = true;
+    state.lastLiveFetch = now;
+    try {
+      const payload = await getJson(API_BASE + "/api/vehicles", { cache: "no-store" });
+      const vehicles = normaliseVehicleFeed(payload);
+      state.vehicles = vehicles;
+      setSourceData("buses", featureCollection(vehicles, "bus"));
+      $("bus-count").textContent = vehicles.length.toLocaleString();
+      $("last-update").textContent = "LIVE " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      setStatus("online", "LIVE VEHICLES · " + vehicles.length);
+      renderTab();
+    } catch (error) {
+      console.warn("CICAN BUS live feed:", error);
+      setStatus("error", "LIVE DATA TEMPORARILY UNAVAILABLE");
+    } finally {
+      state.requestBusy = false;
+    }
+  }
+
+  function showSelected(kicker, title, description, chips, actions = []) {
+    $("selected-kicker").textContent = kicker;
+    $("selected-title").textContent = title;
+    $("selected-description").textContent = description;
+    $("selected-meta").replaceChildren();
+    chips.forEach((value) => {
+      const chip = document.createElement("span");
+      chip.className = "meta-chip";
+      chip.textContent = value;
+      $("selected-meta").appendChild(chip);
+    });
+    $("selected-actions").replaceChildren();
+    actions.forEach((action) => {
+      const link = document.createElement("a");
+      link.textContent = action.label;
+      link.href = action.href;
+      link.target = "_blank";
+      link.rel = "noopener";
+      $("selected-actions").appendChild(link);
+    });
+    $("selected-card").hidden = false;
+  }
+
+  function showStop(stop, coordinates) {
+    const routes = Array.isArray(stop.routes) ? stop.routes : [];
+    showSelected("BUS STOP", safeText(stop.name, "Unnamed stop"),
+      "Official scheduled stop. Live arrival predictions are shown only when the real-time feed supplies matching trip information.",
+      ["Stop " + safeText(stop.code || stop.id), routes.length + " routes", stop.wheelchair === "1" ? "Wheelchair boarding" : "Accessibility not confirmed"],
+      [{ label: "Open directions", href: "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(coordinates[1] + "," + coordinates[0]) }]);
+    $("selected-description").textContent = routes.length ? "Routes serving this stop: " + routes.join(", ") + ". Timetable data is supplied by TFI." : "Official scheduled stop. Route associations are not available in this record.";
+    map.easeTo({ center: coordinates, zoom: Math.max(map.getZoom(), 16), offset: [0, -70] });
+    if (state.activeTab !== "nearby") setTab("nearby");
+  }
+
+  function showBus(bus, coordinates) {
+    const time = bus.timestamp ? new Date(bus.timestamp > 1e12 ? bus.timestamp : bus.timestamp * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Time not supplied";
+    showSelected("LIVE VEHICLE", "Route " + safeText(bus.route, "Unknown"),
+      safeText(bus.destination, "Destination not supplied by the feed"),
+      ["Vehicle " + bus.id, safeText(bus.operator, "NTA feed"), "Observed " + time],
+      [{ label: "Open directions", href: "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(coordinates[1] + "," + coordinates[0]) }]);
+    map.easeTo({ center: coordinates, zoom: Math.max(map.getZoom(), 15), offset: [0, -70] });
+  }
+
+  function selectRoute(routeId) {
+    const route = state.routes.find((item) => item.route_id === routeId);
+    if (!route) return;
+    state.routeFilter = routeId;
+    state.selectedLayer = "routes";
+    applyLayerVisibility();
+    map.setFilter("route-lines", ["==", ["get", "route_id"], routeId]);
+    const routeFeatures = map.querySourceFeatures("routes", { filter: ["==", ["get", "route_id"], routeId] });
+    if (routeFeatures.length) {
+      const coords = [];
+      routeFeatures.forEach((feature) => feature.geometry.coordinates.forEach((point) => coords.push(point)));
+      if (coords.length) {
+        const bounds = coords.reduce((b, point) => b.extend(point), new maplibregl.LngLatBounds(coords[0], coords[0]));
+        map.fitBounds(bounds, { padding: { top: 100, bottom: 220, left: 40, right: 40 }, maxZoom: 14.5, duration: 700 });
+      }
+    }
+    showSelected("BUS ROUTE", route.short_name,
+      safeText(route.long_name, "Official scheduled bus route") + " · " + safeText(route.agency),
+      [route.stop_count + " stops", "Scheduled network", "Route " + route.short_name]);
+    if (state.activeTab !== "routes") setTab("routes");
+  }
+
+  function distanceKm(a, b) {
+    const rad = Math.PI / 180;
+    const dLat = (b[1] - a[1]) * rad, dLon = (b[0] - a[0]) * rad;
+    const x = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dLon / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+  }
+
+  function makeRow(title, subtitle, right, onClick) {
+    const row = document.createElement("button");
+    row.className = "data-row";
+    row.type = "button";
+    const main = document.createElement("span");
+    main.className = "data-row-main";
+    const strong = document.createElement("strong");
+    strong.textContent = title;
+    const small = document.createElement("small");
+    small.textContent = subtitle;
+    main.append(strong, small);
+    const side = document.createElement("span");
+    side.className = "data-row-side";
+    side.textContent = right;
+    row.append(main, side);
+    row.addEventListener("click", onClick);
+    return row;
+  }
+
+  function renderTab() {
+    const container = $("sheet-content");
+    container.replaceChildren();
+    if (state.activeTab === "nearby") {
+      if (!state.stopDataReady) {
+        container.innerHTML = '<div class="empty-state"><span class="empty-mark">C</span><div><strong>Bus stops are loading</strong><p>Official TFI stop data will appear once the first scheduled data build has completed.</p></div></div>';
+        return;
+      }
+      const center = state.userPosition || map.getCenter().toArray();
+      const nearby = state.stops.map((stop) => ({
+        stop, distance: distanceKm(center, [stop.lon, stop.lat])
+      })).sort((a, b) => a.distance - b.distance).slice(0, 12);
+      if (!nearby.length) {
+        container.innerHTML = '<div class="empty-state"><div><strong>No stops in this view</strong><p>Move the map or search for a stop.</p></div></div>';
+        return;
+      }
+      nearby.forEach(({ stop, distance }) => {
+        container.appendChild(makeRow(stop.name, "Stop " + safeText(stop.code || stop.id) + " · " + (stop.routes || []).slice(0, 6).join(", "), distance < 1 ? Math.round(distance * 1000) + " m" : distance.toFixed(1) + " km", () => showStop(stop, [stop.lon, stop.lat])));
+      });
+    } else if (state.activeTab === "routes") {
+      if (!state.routeDataReady) {
+        container.innerHTML = '<div class="empty-state"><div><strong>Routes are loading</strong><p>The official bus route catalogue is being prepared.</p></div></div>';
+        return;
+      }
+      state.routes.slice(0, 120).forEach((route) => {
+        container.appendChild(makeRow(route.short_name, route.long_name + " · " + route.agency, route.stop_count + " stops", () => selectRoute(route.route_id)));
+      });
+      if (state.routes.length > 120) {
+        const note = document.createElement("p");
+        note.className = "sheet-subtitle";
+        note.textContent = "Showing the first 120 routes. Use search to find a specific route.";
+        container.appendChild(note);
+      }
+    } else {
+      container.innerHTML = '<div class="empty-state"><span class="empty-mark">↗</span><div><strong>Live departures are being connected</strong><p>Scheduled stops and routes are separate from live predictions. We will show departure times only after the NTA trip-update feed is verified and matched to the timetable.</p></div></div>';
+    }
+  }
+
+  function setTab(tab) {
+    state.activeTab = tab;
+    document.querySelectorAll(".sheet-tab").forEach((button) => {
+      const active = button.dataset.tab === tab;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-selected", String(active));
+    });
+    renderTab();
+  }
+
+  function renderSearch() {
+    const box = $("search-results");
+    const query = state.search.trim().toLowerCase();
+    box.replaceChildren();
+    if (!query) { box.hidden = true; return; }
+    const matches = [];
+    state.routes.filter((route) =>
+      (route.short_name + " " + route.long_name + " " + route.agency).toLowerCase().includes(query)
+    ).slice(0, 5).forEach((route) => matches.push({
+      title: "Route " + route.short_name, subtitle: route.long_name + " · " + route.agency,
+      kind: "ROUTE", click: () => { selectRoute(route.route_id); box.hidden = true; }
+    }));
+    state.stops.filter((stop) =>
+      (stop.name + " " + stop.id + " " + stop.code + " " + (stop.routes || []).join(" ")).toLowerCase().includes(query)
+    ).slice(0, 6).forEach((stop) => matches.push({
+      title: stop.name, subtitle: "Stop " + safeText(stop.code || stop.id) + " · Routes " + (stop.routes || []).slice(0, 5).join(", "),
+      kind: "STOP", click: () => { showStop(stop, [stop.lon, stop.lat]); box.hidden = true; }
+    }));
+    state.vehicles.filter((bus) =>
+      (bus.route + " " + bus.id + " " + bus.destination).toLowerCase().includes(query)
+    ).slice(0, 4).forEach((bus) => matches.push({
+      title: "Route " + safeText(bus.route, "Unknown") + " · Vehicle " + bus.id,
+      subtitle: safeText(bus.destination, "Live vehicle"),
+      kind: "BUS", click: () => { showBus(bus, [bus.lon, bus.lat]); box.hidden = true; }
+    }));
+    matches.slice(0, 10).forEach((match) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "search-result";
+      const text = document.createElement("span");
+      const title = document.createElement("strong");
+      title.textContent = match.title;
+      const subtitle = document.createElement("small");
+      subtitle.textContent = match.subtitle;
+      text.append(title, subtitle);
+      const kind = document.createElement("span");
+      kind.className = "result-kind";
+      kind.textContent = match.kind;
+      button.append(text, kind);
+      button.addEventListener("click", match.click);
+      box.appendChild(button);
+    });
+    if (!matches.length) {
+      const noResults = document.createElement("div");
+      noResults.className = "search-result";
+      noResults.textContent = state.stopDataReady ? "No matching stops, routes or live vehicles." : "Network data is still loading.";
+      box.appendChild(noResults);
+    }
+    box.hidden = false;
+  }
+
+  function locateUser() {
+    if (!navigator.geolocation) { toast("Location is not available in this browser."); return; }
+    toast("Finding your location…");
+    navigator.geolocation.getCurrentPosition((position) => {
+      const coordinates = [position.coords.longitude, position.coords.latitude];
+      state.userPosition = coordinates;
+      map.flyTo({ center: coordinates, zoom: 15, duration: 800 });
+      setTab("nearby");
+      renderTab();
+    }, (error) => {
+      toast(error.code === 1 ? "Allow location access to find nearby stops." : "Your location could not be determined.");
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  }
+
+  function bindControls() {
+    document.querySelectorAll(".layer-button").forEach((button) => {
+      button.addEventListener("click", () => {
+        state.selectedLayer = button.dataset.layer;
+        if (state.selectedLayer !== "routes") {
+          state.routeFilter = null;
+          if (map.getLayer("route-lines")) map.setFilter("route-lines", null);
+        }
+        applyLayerVisibility();
+        if (state.selectedLayer === "stops" && map.getZoom() < 13) map.easeTo({ zoom: 13 });
+        if (state.selectedLayer === "routes") setTab("routes");
+      });
+    });
+    $("search").addEventListener("input", (event) => {
+      state.search = event.target.value;
+      $("clear-search").hidden = !state.search;
+      renderSearch();
+    });
+    $("clear-search").addEventListener("click", () => {
+      $("search").value = "";
+      state.search = "";
+      $("clear-search").hidden = true;
+      renderSearch();
+      $("search").focus();
+    });
+    $("locate").addEventListener("click", locateUser);
+    $("zoom-in").addEventListener("click", () => map.zoomIn({ duration: 250 }));
+    $("zoom-out").addEventListener("click", () => map.zoomOut({ duration: 250 }));
+    $("reset-bearing").addEventListener("click", () => map.easeTo({ bearing: 0, pitch: 0, duration: 300 }));
+    $("close-selected").addEventListener("click", () => { $("selected-card").hidden = true; });
+    $("sheet-toggle").addEventListener("click", () => {
+      state.expanded = !state.expanded;
+      $("bottom-sheet").classList.toggle("expanded", state.expanded);
+      $("sheet-toggle").setAttribute("aria-expanded", String(state.expanded));
+      $("sheet-toggle").setAttribute("aria-label", state.expanded ? "Collapse network panel" : "Expand network panel");
+      setTimeout(() => map.resize(), 260);
+    });
+    document.querySelectorAll(".sheet-tab").forEach((button) =>
+      button.addEventListener("click", () => setTab(button.dataset.tab)));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "/" && !["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) {
+        event.preventDefault(); $("search").focus();
+      }
+      if (event.key === "Escape") {
+        $("search-results").hidden = true;
+        $("selected-card").hidden = true;
+        $("search").blur();
+      }
+    });
+    map.on("moveend", () => {
+      if (state.activeTab === "nearby" && !state.userPosition) renderTab();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && state.liveEnabled) refreshLiveVehicles(true);
+    });
+  }
+
+  map.on("load", async () => {
+    addMapLayers();
+    bindControls();
+    applyLayerVisibility();
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false, showZoom: false }), "bottom-right");
+    await loadStaticNetwork();
+    const available = await checkLiveService();
+    if (available) {
+      await refreshLiveVehicles(true);
+      state.liveTimer = setInterval(() => refreshLiveVehicles(false), LIVE_INTERVAL);
+    }
+    renderTab();
   });
-});
 
-$("search").addEventListener("input", (event) => {
-  searchTerm = event.target.value.trim().toLowerCase();
-  renderVehicles();
-});
-
-$("locate").addEventListener("click", () => {
-  if (!navigator.geolocation) {
-    alert("Location is not available in this browser.");
-    return;
-  }
-  navigator.geolocation.getCurrentPosition(
-    (position) => map.setView([position.coords.latitude, position.coords.longitude], 15),
-    () => alert("We could not access your location. Check your browser permission.")
-  );
-});
-
-setConnection("waiting", "AWAITING NTA CONNECTION");
-renderVehicles();
-// Deliberately no automatic NTA polling until the real feed schema and quota-safe
-// caching layer are verified and enabled.
+  window.addEventListener("pagehide", () => {
+    if (state.liveTimer) clearInterval(state.liveTimer);
+  });
+})();
