@@ -249,7 +249,7 @@ button{color:inherit}
   --shadow:0 18px 60px rgba(0,0,0,.5)
 }
 html,body,.app{background:#050505}
-#map canvas{filter:grayscale(1) brightness(.78) contrast(1.08)}
+/* Basemap is styled through MapLibre raster paint so live bus and stop colours remain vivid. */
 .map-vignette{background:linear-gradient(180deg,rgba(0,0,0,.46),transparent 22%,transparent 72%,rgba(0,0,0,.22))}
 .topbar{height:66px;padding:env(safe-area-inset-top) 22px 0;background:rgba(5,5,5,.96);border-bottom:1px solid #292929;backdrop-filter:blur(16px);gap:14px}
 .brand{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px}
