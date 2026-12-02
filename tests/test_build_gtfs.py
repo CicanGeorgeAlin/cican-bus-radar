@@ -78,6 +78,19 @@ class BuildGtfsTests(unittest.TestCase):
             self.assertEqual(meta["stops"], 2)
             self.assertEqual(meta["routes"], 1)
 
+    def test_simplifier_keeps_endpoints_and_removes_redundant_points(self):
+        points = [
+            [-6.2600, 53.3500],
+            [-6.2601, 53.3501],
+            [-6.2602, 53.3502],
+            [-6.2603, 53.3503],
+            [-6.2610, 53.3510],
+        ]
+        simplified = MODULE.simplify_coords(points)
+        self.assertEqual(simplified[0], points[0])
+        self.assertEqual(simplified[-1], points[-1])
+        self.assertLess(len(simplified), len(points))
+
 
 if __name__ == "__main__":
     unittest.main()
