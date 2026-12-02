@@ -421,6 +421,10 @@
   }
 
   function showStop(stop, coordinates) {
+    state.routeFilter = null;
+    state.selectedLayer = "all";
+    if (map.getLayer("route-lines")) map.setFilter("route-lines", null);
+    applyLayerVisibility();
     const routes = Array.isArray(stop.routes) ? stop.routes : [];
     showSelected("BUS STOP", safeText(stop.name, "Unnamed stop"),
       "Official scheduled stop. Live arrival predictions are shown only when the real-time feed supplies matching trip information.",
@@ -434,6 +438,10 @@
 
   function showBus(bus, coordinates) {
     state.selectedStop = null;
+    state.routeFilter = null;
+    state.selectedLayer = "all";
+    if (map.getLayer("route-lines")) map.setFilter("route-lines", null);
+    applyLayerVisibility();
     const time = bus.timestamp ? new Date(bus.timestamp > 1e12 ? bus.timestamp : bus.timestamp * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Time not supplied";
     showSelected("LIVE VEHICLE", "Route " + safeText(bus.route, "Unknown"),
       safeText(bus.destination, "Destination not supplied by the feed"),
