@@ -280,6 +280,8 @@
       const timestamp = rawTimestamp > 1e12 ? rawTimestamp / 1000 : rawTimestamp;
       const lat = Number(vehicle.lat ?? vehicle.latitude ?? position.latitude);
       const lon = Number(vehicle.lon ?? vehicle.longitude ?? position.longitude);
+      const rawBearing = Number(vehicle.bearing ?? position.bearing ?? 0);
+      const bearing = Number.isFinite(rawBearing) && rawBearing >= 0 && rawBearing <= 360 ? rawBearing : 0;
       return {
         id: safeText(vehicle.id ?? vehicle.vehicle_id ?? descriptor.id ?? descriptor.label ?? item.id, "unknown"),
         route: safeText(vehicle.route ?? vehicle.route_short_name ?? route?.short_name ?? trip.routeId ?? trip.route_id, ""),
@@ -287,7 +289,7 @@
         destination: safeText(vehicle.destination ?? vehicle.headsign, ""),
         operator: safeText(vehicle.operator ?? vehicle.agency_name ?? route?.agency, "NTA feed"),
         timestamp,
-        bearing: Number(vehicle.bearing ?? position.bearing ?? 0),
+        bearing,
         lat, lon
       };
     }).filter((vehicle) =>
