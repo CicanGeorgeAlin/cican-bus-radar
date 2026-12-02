@@ -89,7 +89,10 @@ class BuildGtfsTests(unittest.TestCase):
             self.assertEqual(meta["routes"], 1)
             self.assertEqual(meta["operator_scope"], "Bus Átha Cliath – Dublin Bus only")
             self.assertEqual(meta["schedule_shards"], 128)
+            self.assertEqual(meta["scheduled_departures"], 2)
             self.assertTrue((output / "schedules" / "127.json").exists())
+            self.assertEqual(len({stop["id"] for stop in stops}), len(stops))
+            self.assertTrue(all(-90 <= stop["lat"] <= 90 and -180 <= stop["lon"] <= 180 for stop in stops))
 
     def test_simplifier_keeps_endpoints_and_removes_redundant_points(self):
         points = [
