@@ -139,6 +139,16 @@
       }
     });
     map.addLayer({
+      id: "bus-direction", type: "symbol", source: "buses", minzoom: 12,
+      layout: {
+        "text-field": "▲", "text-size": 12,
+        "text-rotate": ["coalesce", ["get", "bearing"], 0],
+        "text-rotation-alignment": "map", "text-allow-overlap": true,
+        "text-ignore-placement": true
+      },
+      paint: { "text-color": "#ffffff", "text-halo-color": "#06231c", "text-halo-width": 1.5 }
+    });
+    map.addLayer({
       id: "bus-labels", type: "symbol", source: "buses", minzoom: 13,
       layout: { "text-field": ["coalesce", ["get", "route"], ["get", "label"], "BUS"], "text-size": 10, "text-offset": [0, 1.6], "text-allow-overlap": false },
       paint: { "text-color": "#ffffff", "text-halo-color": "#06231c", "text-halo-width": 1.5 }
@@ -164,7 +174,7 @@
       const feature = event.features && event.features[0];
       if (feature) selectRoute(feature.properties.route_id);
     });
-    ["stop-clusters", "stop-points", "bus-points", "route-lines"].forEach((layer) => {
+    ["stop-clusters", "stop-points", "bus-points", "bus-direction", "route-lines"].forEach((layer) => {
       map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
       map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; });
     });
@@ -178,7 +188,7 @@
     const showRoutes = layer === "routes" || Boolean(state.routeFilter);
     ["stop-points", "stop-clusters", "stop-cluster-count"].forEach((id) =>
       map.setLayoutProperty(id, "visibility", showStops ? "visible" : "none"));
-    ["bus-points", "bus-labels"].forEach((id) =>
+    ["bus-points", "bus-labels", "bus-direction"].forEach((id) =>
       map.setLayoutProperty(id, "visibility", showBuses ? "visible" : "none"));
     map.setLayoutProperty("route-lines", "visibility", showRoutes ? "visible" : "none");
     document.querySelectorAll(".layer-button").forEach((button) => {
@@ -276,7 +286,9 @@
         routeId,
         destination: safeText(vehicle.destination ?? vehicle.headsign, ""),
         operator: safeText(vehicle.operator ?? vehicle.agency_name ?? route?.agency, "NTA feed"),
-        timestamp, lat, lon
+        timestamp,
+        bearing: Number(vehicle.bearing ?? position.bearing ?? 0),
+        lat, lon
       };
     }).filter((vehicle) =>
       vehicle.id !== "unknown" &&
