@@ -124,6 +124,21 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn("SCHEDULED TIMES · ", source)
         self.assertIn("No live prediction is currently available for this stop", source)
         self.assertIn("Live arrival data is unavailable or out of date", source)
+    def test_search_uses_prebuilt_index_and_relevance_ranking(self):
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn("searchIndex: []", source)
+        self.assertIn("state.searchIndex = [", source)
+        self.assertIn("const tokens = query.split", source)
+        self.assertIn("matches.sort((a, b) => b.relevance - a.relevance", source)
+        self.assertNotIn("state.stops.filter((stop) =>", source[source.index("function renderSearch()"):source.index("function locateUser()")])
+
+    def test_route_selection_shows_fresh_buses_and_served_stops_without_claiming_order(self):
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn('const routeStops = state.stops.filter((stop) => (stop.routes || []).includes(String(route.short_name)))', source)
+        self.assertIn('const routeBuses = state.vehicles.filter((bus) => String(bus.route) === String(route.short_name))', source)
+        self.assertIn("STOPS SERVED · NOT IN TRAVEL ORDER", source)
+        self.assertIn("BUSES CURRENTLY REPORTING GPS", source)
+
     def test_timetable_downloads_are_small_and_nearby_render_is_bounded(self):
         builder = (ROOT / "scripts" / "build_gtfs.py").read_text(encoding="utf-8")
         source = (ROOT / "app.js").read_text(encoding="utf-8")
