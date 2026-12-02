@@ -363,7 +363,6 @@
       $("last-update").textContent = "GPS " + (ageMinutes ? ageMinutes + " MIN AGO" : "JUST UPDATED");
       setStatus("online", "LIVE GPS · " + vehicles.length + (ageMinutes ? " · " + ageMinutes + "M" : ""));
       renderTab();
-      if (state.selectedStop && state.activeTab === "departures") loadStopDepartures(state.selectedStop);
     } catch (error) {
       console.warn("CICAN BUS live feed:", error);
       state.vehicles = [];
