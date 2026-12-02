@@ -62,6 +62,22 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('Date.now() - liveStamp <= 7 * 60 * 1000', source)
         self.assertIn('LIVE PREDICTIONS · UPDATED', source)
 
+    def test_live_fleet_counter_is_visible_and_counts_unique_fresh_gps_vehicles(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn('id="live-fleet-count"', html)
+        self.assertIn('id="live-fleet-updated"', html)
+        self.assertIn("const unique = new Map()", source)
+        self.assertIn("return Array.from(unique.values())", source)
+        self.assertIn('$("live-fleet-count").textContent = vehicles.length.toLocaleString()', source)
+
+    def test_gtfs_service_times_after_midnight_are_converted_and_sorted_by_real_time(self):
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn("function gtfsServiceTimeEpoch(clock, serviceDate)", source)
+        self.assertIn("departureEpoch: gtfsServiceTimeEpoch(item.time, serviceDate)", source)
+        self.assertIn(".sort((left, right) => left.departureEpoch - right.departureEpoch)", source)
+        self.assertIn(" · NEXT DAY", source)
+
     def test_bus_markers_and_selected_vehicle_follow_highlight(self):
         source = (ROOT / "app.js").read_text(encoding="utf-8")
         self.assertIn('id: "bus-halo"', source)
