@@ -103,6 +103,9 @@ def build(input_zip: Path, output_dir: Path):
                 continue
             if route_type != 3:
                 continue
+            agency_name = agencies.get(r.get("agency_id", ""), "Unknown operator").casefold()
+            if "dublin bus" not in agency_name and "bus átha cliath" not in agency_name:
+                continue
             route_id = r.get("route_id", "")
             if not route_id:
                 continue
@@ -172,6 +175,12 @@ def build(input_zip: Path, output_dir: Path):
                         "direction": trip["direction_id"],
                     })
                     scheduled_departure_count += 1
+
+        # Keep only stops actually served by the verified Dublin Bus route set.
+        dublin_stops = {
+            stop_id: stop for stop_id, stop in dublin_stops.items()
+            if stop["routes"]
+        }
 
         # Keep only routes actually serving at least one stop in the Dublin area.
         route_catalogue = []
@@ -274,7 +283,8 @@ def build(input_zip: Path, output_dir: Path):
             "source": SOURCE_URL,
             "licence": "Creative Commons Attribution 4.0 (CC BY 4.0)",
             "attribution": "Contains Irish Public Sector Data licensed under a Creative Commons Attribution 4.0 International (CC BY 4.0) licence.",
-            "area": "Dublin metropolitan bounding box",
+            "area": "Dublin Bus stops within the Dublin metropolitan bounding box",
+            "operator_scope": "Bus Átha Cliath – Dublin Bus only",
             "stops": len(stops_out),
             "routes": len(route_catalogue),
             "route_shapes": len(features),
