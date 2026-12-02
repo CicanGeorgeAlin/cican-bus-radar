@@ -229,20 +229,24 @@
   }
 
   function normaliseVehicleFeed(payload) {
-    const list = Array.isArray(payload) ? payload :
+    let list = Array.isArray(payload) ? payload :
       Array.isArray(payload.vehicles) ? payload.vehicles :
-      Array.isArray(payload.data) ? payload.data : null;
-    if (!list) throw new Error("The live vehicle response is not a recognised vehicle array.");
+      Array.isArray(payload.data) ? payload.data :
+      Array.isArray(payload.entity) ? payload.entity.map((entity) => entity.vehicle || entity) : null;
+    if (!list) throw new Error("The live vehicle response is not a recognised GTFS-Realtime vehicle feed.");
     return list.map((item) => {
-      const position = item.position || item.vehicle_position || {};
-      const lat = Number(item.lat ?? item.latitude ?? position.latitude);
-      const lon = Number(item.lon ?? item.longitude ?? position.longitude);
+      const vehicle = item.vehicle || item;
+      const position = vehicle.position || vehicle.vehicle_position || {};
+      const trip = vehicle.trip || vehicle.trip_update?.trip || {};
+      const descriptor = vehicle.vehicle || {};
+      const lat = Number(vehicle.lat ?? vehicle.latitude ?? position.latitude);
+      const lon = Number(vehicle.lon ?? vehicle.longitude ?? position.longitude);
       return {
-        id: safeText(item.id ?? item.vehicle_id ?? item.vehicle?.id, "unknown"),
-        route: safeText(item.route ?? item.route_short_name ?? item.trip?.route_id, ""),
-        destination: safeText(item.destination ?? item.headsign ?? item.trip?.schedule_relationship, ""),
-        operator: safeText(item.operator ?? item.agency_name, "NTA feed"),
-        timestamp: Number(item.timestamp ?? item.observed_at ?? item.position?.timestamp ?? 0),
+        id: safeText(vehicle.id ?? vehicle.vehicle_id ?? descriptor.id ?? item.id, "unknown"),
+        route: safeText(vehicle.route ?? vehicle.route_short_name ?? trip.routeId ?? trip.route_id, ""),
+        destination: safeText(vehicle.destination ?? vehicle.headsign ?? trip.tripId ?? trip.trip_id, ""),
+        operator: safeText(vehicle.operator ?? vehicle.agency_name, "NTA feed"),
+        timestamp: Number(vehicle.timestamp ?? vehicle.observed_at ?? position.timestamp ?? 0),
         lat, lon
       };
     }).filter((vehicle) =>
@@ -419,8 +423,93 @@
         container.appendChild(note);
       }
     } else {
-      container.innerHTML = '<div class="empty-state"><span class="empty-mark">↗</span><div><strong>Live departures are being connected</strong><p>Scheduled stops and routes are separate from live predictions. We will show departure times only after the NTA trip-update feed is verified and matched to the timetable.</p></div></div>';
+      loadTripUpdates();
     }
+  }
+
+  function toEpochSeconds(value) {
+    if (value === undefined || value === null || value === "") return null;
+    const numeric = Number(value);
+    if (Number.isFinite(numeric) && numeric > 0) return numeric > 1e12 ? numeric / 1000 : numeric;
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed / 1000 : null;
+  }
+
+  async function loadTripUpdates(force = false) {
+    const container = $("sheet-content");
+    if (!state.liveEnabled) {
+      container.innerHTML = '<div class="empty-state"><span class="empty-mark">↗</span><div><strong>Live departures are not connected</strong><p>The timetable map is separate from live predictions. Departure times will appear when the authenticated NTA trip-update feed is configured and verified.</p></div></div>';
+      return;
+    }
+    if (state.tripBusy) return;
+    if (!force && state.departures.length && Date.now() - state.lastTripFetch < LIVE_INTERVAL) {
+      renderDepartures();
+      return;
+    }
+    state.tripBusy = true;
+    container.innerHTML = '<div class="empty-state"><span class="empty-mark">…</span><div><strong>Checking live departures</strong><p>Matching current NTA trip updates to official bus stops.</p></div></div>';
+    try {
+      const payload = await getJson(API_BASE + "/api/trip-updates", { cache: "no-store" });
+      const entities = Array.isArray(payload) ? payload :
+        Array.isArray(payload.entity) ? payload.entity :
+        Array.isArray(payload.tripUpdates) ? payload.tripUpdates :
+        Array.isArray(payload.data) ? payload.data : null;
+      if (!entities) throw new Error("The trip-update response is not a recognised GTFS-Realtime feed.");
+      const stopById = new Map(state.stops.map((stop) => [String(stop.id), stop]));
+      const routeById = new Map(state.routes.map((route) => [String(route.route_id), route]));
+      const now = Date.now() / 1000;
+      const departures = [];
+      entities.forEach((entity) => {
+        const update = entity.tripUpdate || entity.trip_update || entity;
+        const trip = update.trip || {};
+        const route = routeById.get(String(trip.routeId ?? trip.route_id ?? ""));
+        const routeName = route?.short_name || String(trip.routeId ?? trip.route_id ?? "");
+        const stopUpdates = update.stopTimeUpdate || update.stop_time_update || [];
+        stopUpdates.forEach((stopUpdate) => {
+          const stopId = String(stopUpdate.stopId ?? stopUpdate.stop_id ?? "");
+          const stop = stopById.get(stopId);
+          if (!stop) return;
+          const departure = stopUpdate.departure || {};
+          const arrival = stopUpdate.arrival || {};
+          const epoch = toEpochSeconds(departure.time ?? arrival.time);
+          const relationship = String(stopUpdate.scheduleRelationship ?? stopUpdate.schedule_relationship ?? "").toUpperCase();
+          if (relationship === "SKIPPED" || relationship === "NO_DATA") return;
+          if (!epoch || epoch < now - 60 || epoch > now + 90 * 60) return;
+          departures.push({
+            stop, routeName, epoch, cancelled: relationship === "CANCELED" || relationship === "CANCELLED"
+          });
+        });
+      });
+      state.departures = departures.sort((a, b) => a.epoch - b.epoch).slice(0, 60);
+      state.lastTripFetch = Date.now();
+      renderDepartures();
+    } catch (error) {
+      console.warn("CICAN BUS trip updates:", error);
+      container.innerHTML = '<div class="empty-state"><span class="empty-mark">!</span><div><strong>Live departures unavailable</strong><p>The trip-update feed could not be matched to the current stop and route data. No estimated times have been invented.</p></div></div>';
+    } finally {
+      state.tripBusy = false;
+    }
+  }
+
+  function renderDepartures() {
+    const container = $("sheet-content");
+    container.replaceChildren();
+    if (!state.departures.length) {
+      container.innerHTML = '<div class="empty-state"><span class="empty-mark">↗</span><div><strong>No matching live departures</strong><p>The feed returned no upcoming stop predictions for the current 90-minute window.</p></div></div>';
+      return;
+    }
+    state.departures.forEach((item) => {
+      const time = new Date(item.epoch * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const title = "Route " + (item.routeName || "Unknown") + " · " + item.stop.name;
+      const subtitle = "Stop " + safeText(item.stop.code || item.stop.id) + (item.cancelled ? " · Cancellation reported by feed" : " · NTA trip update");
+      container.appendChild(makeRow(title, subtitle, item.cancelled ? "CANCELLED" : time, () => showStop(item.stop, [item.stop.lon, item.stop.lat])));
+    });
+    const refresh = document.createElement("button");
+    refresh.type = "button";
+    refresh.className = "text-button";
+    refresh.textContent = "↻ REFRESH DEPARTURES";
+    refresh.addEventListener("click", () => loadTripUpdates(true));
+    container.appendChild(refresh);
   }
 
   function setTab(tab) {
