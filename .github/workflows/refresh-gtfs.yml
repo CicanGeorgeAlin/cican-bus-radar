@@ -43,7 +43,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/stops.json data/routes.json data/route-shapes.geojson data/meta.json
+          git add data/stops.json data/routes.json data/route-shapes.geojson data/meta.json data/schedules/
           if git diff --cached --quiet; then
             echo "GTFS data unchanged; no commit required."
           else
