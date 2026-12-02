@@ -14,9 +14,9 @@ The website is the primary product. It follows the map-first interaction model e
 - Search across published bus stops, scheduled routes and available live vehicles.
 - Clustered stop markers to keep the map responsive at city scale.
 - Route geometry is simplified and loaded only when a route is selected, keeping initial mobile downloads small.
-- Nearby stop list, route catalogue and per-stop scheduled departures for the current Dublin service date.
+- Nearby stop list, route catalogue, official scheduled departures and fresh NTA arrival predictions at supported stops.
 - Location button, zoom controls and route/stop detail cards.
-- Live vehicle positions are shown only when the authenticated NTA Worker is configured and returns valid coordinates.
+- Live vehicle positions use the authenticated NTA Worker when configured, with a fallback to the verified public snapshots published by the original CICAN BUS feed pipeline.
 - Live refresh is quota-conscious, avoids overlapping requests and pauses while the page is hidden.
 
 ## Data architecture
@@ -27,31 +27,30 @@ The daily data workflow downloads the official TFI GTFS Schedule archive:
 
 https://www.transportforireland.ie/transitData/Data/GTFS_All.zip
 
-The builder in `scripts/build_gtfs.py` extracts bus stops, bus routes, the most-used route shape per direction, and the current-day scheduled departures in the Dublin metropolitan bounding area. Geometry is simplified and timetable data is partitioned into 16 stop shards to avoid downloading the entire schedule when the map opens:
+The builder in `scripts/build_gtfs.py` extracts bus stops, bus routes, the most-used route shape per direction, and the current-day scheduled departures in the Dublin metropolitan bounding area. Geometry is simplified and timetable data is partitioned into 128 stop shards to keep each stop lookup small:
 
 - `data/stops.json`
 - `data/routes.json`
 - `data/route-shapes.geojson` (simplified route variants, fetched on demand)
-- `data/schedules/00.json` through `data/schedules/15.json` (per-stop schedule shards, fetched only when a stop is opened)
+- `data/schedules/00.json` through `data/schedules/127.json` (per-stop schedule shards (128 partitions), fetched only when a stop is opened)
 - `data/meta.json`
 
 The workflow runs daily and can also be started manually from GitHub Actions. A small regression test suite runs before each build. Static schedule data describes planned service and geography; it is not proof that a vehicle is operating. The service date is published in `data/meta.json` and the site refuses to show a stale day's schedule as today's timetable.
 
 ### Real-time data
 
-The browser calls the Cloudflare Worker at:
+The browser prefers the Cloudflare Worker when its `/health` endpoint reports `configured: true`. The Worker keeps the NTA subscription key private and exposes read-only `/api/vehicles` and `/api/trip-updates` endpoints.
 
-- `/health`
-- `/api/vehicles`
-- `/api/trip-updates` (reserved for verified live departure integration)
+If the Worker is not configured or unavailable, the website reads the verified public snapshots from the original CICAN BUS data pipeline:
 
-The Worker is the only component that should hold the NTA API secret. Never put API keys, tokens or credentials in this public repository or browser code.
+- `https://cicangeorgealin.github.io/cican-bus/data/vehicles.json`
+- `https://cicangeorgealin.github.io/cican-bus/data/arrivals.json`
 
-**Live GPS is not considered active until the Worker health response reports `configured: true` and the vehicle endpoint returns valid vehicle coordinates.** A missing or stale vehicle observation is not evidence that a bus has been withdrawn or cancelled.
+That pipeline retrieves official NTA GTFS-Realtime VehiclePositions and TripUpdates using the repository secret `NTA_API_KEY`, validates Dublin Bus route IDs, GPS coordinates and timestamps, and publishes snapshots through GitHub Pages. It waits at least 65 seconds between NTA requests to respect the published token rate limit.
 
-### Current integration status
+The map polls the published snapshot at a mobile-friendly interval, but only displays GPS observations no older than five minutes and only accepts a snapshot no older than seven minutes. Stale snapshots are hidden and clearly labelled; vehicle positions are never interpolated or invented. NTA arrival predictions are matched to official stop IDs and are displayed only while the arrival snapshot is fresh. Scheduled timetable departures remain available as a separate fallback.
 
-The website and static-data pipeline are committed. The last known Worker health check returned `configured: false`; therefore live vehicle positions and real-time departures must remain clearly marked as unavailable until the private Worker configuration is completed and verified.
+The NTA API key must never be added to this public repository or browser code.
 
 ## Testing
 
