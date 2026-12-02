@@ -1,10 +1,14 @@
 {
-  "generated_at": "2026-12-02T10:25:00.066465+00:00",
+  "generated_at": "2026-12-02T10:29:10.686201+00:00",
   "source": "https://www.transportforireland.ie/transitData/Data/GTFS_All.zip",
   "licence": "Creative Commons Attribution 4.0 (CC BY 4.0)",
   "attribution": "Contains Irish Public Sector Data licensed under a Creative Commons Attribution 4.0 International (CC BY 4.0) licence.",
   "area": "Dublin metropolitan bounding box",
   "stops": 6154,
   "routes": 349,
-  "route_shapes": 2504
+  "route_shapes": 658,
+  "route_shape_strategy": "Most frequent shape per route and direction; simplified for mobile rendering",
+  "service_date": "2026-12-02",
+  "scheduled_departures": 598423,
+  "schedule_shards": 16
 }
