@@ -49,6 +49,8 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('Array.isArray(feed?.entity)', source)
         self.assertIn('Array.isArray(feed?.vehicles)', source)
         self.assertIn('routeById.has(vehicle.routeId)', source)
+        self.assertIn('id: "bus-direction"', source)
+        self.assertIn('"text-rotation-alignment": "map"', source)
 
     def test_stale_gps_and_arrival_snapshots_are_never_presented_as_live(self):
         source = (ROOT / "app.js").read_text(encoding="utf-8")
