@@ -71,6 +71,13 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('setSourceData("selected-bus", featureCollection([followed], "bus"))', source)
         self.assertIn('setSourceData("selected-bus", emptyFeatureCollection())', source)
 
+    def test_selection_changes_clear_stale_vehicle_highlight_and_follow_state(self):
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn('setSourceData("selected-bus", emptyFeatureCollection())', source)
+        self.assertIn('if (state.followVehicleId && state.followVehicleId !== String(bus.id)) state.followVehicleId = null;', source)
+        self.assertIn('state.followVehicleId = null;', source)
+        self.assertIn('$("close-selected").addEventListener("click"', source)
+
     def test_user_location_has_visible_dot_accuracy_area_and_permission_feedback(self):
         source = (ROOT / "app.js").read_text(encoding="utf-8")
         self.assertIn('map.addSource("user-location"', source)
