@@ -62,6 +62,15 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('Date.now() - liveStamp <= 7 * 60 * 1000', source)
         self.assertIn('NTA LIVE PREDICTIONS', source)
 
+    def test_bus_markers_and_selected_vehicle_follow_highlight(self):
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn('id: "bus-halo"', source)
+        self.assertIn('map.addSource("selected-bus"', source)
+        self.assertIn('id: "selected-bus-ring"', source)
+        self.assertIn('setSourceData("selected-bus", featureCollection([bus], "bus"))', source)
+        self.assertIn('setSourceData("selected-bus", featureCollection([followed], "bus"))', source)
+        self.assertIn('setSourceData("selected-bus", emptyFeatureCollection())', source)
+
     def test_user_location_has_visible_dot_accuracy_area_and_permission_feedback(self):
         source = (ROOT / "app.js").read_text(encoding="utf-8")
         self.assertIn('map.addSource("user-location"', source)
