@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
-SOURCE_URL = "https://www.transportforireland.ie/transitData/Data/GTFS_Realtime.zip"
+SOURCE_URL = "https://www.transportforireland.ie/transitData/Data/GTFS_All.zip"
 
 
 def rows(archive: zipfile.ZipFile, filename: str):
@@ -300,7 +300,7 @@ def main():
     if len(sys.argv) > 1:
         input_zip = Path(sys.argv[1])
     else:
-        input_zip = Path("GTFS_Realtime.zip")
+        input_zip = Path("GTFS_All.zip")
         if not input_zip.exists():
             print(f"Downloading official TFI GTFS archive: {SOURCE_URL}")
             request = urllib.request.Request(
