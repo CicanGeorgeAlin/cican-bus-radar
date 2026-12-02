@@ -1,6 +1,12 @@
 name: Refresh official Dublin bus network data
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/build_gtfs.py'
+      - 'tests/**'
+      - '.github/workflows/refresh-gtfs.yml'
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
