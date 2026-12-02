@@ -303,7 +303,7 @@ def main():
     if len(sys.argv) > 1:
         input_zip = Path(sys.argv[1])
     else:
-        input_zip = Path("GTFS_All.zip")
+        input_zip = Path("GTFS_Realtime.zip")
         if not input_zip.exists():
             print(f"Downloading official TFI GTFS archive: {SOURCE_URL}")
             request = urllib.request.Request(
