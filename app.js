@@ -285,7 +285,7 @@
     if (!list) throw new Error("The live vehicle response is not a recognised NTA vehicle feed.");
     const routeById = new Map(state.routes.map((route) => [String(route.route_id), route]));
     const now = Date.now() / 1000;
-    return list.map((item) => {
+    const valid = list.map((item) => {
       const vehicle = (item.vehicle && item.vehicle.position) ? item.vehicle : item;
       const position = vehicle.position || vehicle.vehicle_position || {};
       const trip = vehicle.trip || {};
@@ -317,6 +317,12 @@
       vehicle.timestamp > 0 && now - vehicle.timestamp <= 300 && now - vehicle.timestamp >= -60 &&
       (!vehicle.routeId || routeById.has(vehicle.routeId))
     );
+    const unique = new Map();
+    valid.forEach((vehicle) => {
+      const previous = unique.get(vehicle.id);
+      if (!previous || vehicle.timestamp > previous.timestamp) unique.set(vehicle.id, vehicle);
+    });
+    return Array.from(unique.values());
   }
 
   async function checkLiveService() {
@@ -370,6 +376,8 @@
           state.realtimeArrivals = null;
           setSourceData("buses", emptyFeatureCollection());
           $("bus-count").textContent = "—";
+          $("live-fleet-count").textContent = "—";
+          $("live-fleet-updated").textContent = "STALE";
           $("last-update").textContent = "GPS SNAPSHOT OUT OF DATE";
           setStatus("waiting", "GPS SNAPSHOT STALE");
           renderTab();
@@ -406,10 +414,14 @@
       const ageMinutes = Math.max(0, Math.floor((Date.now() - fetchedAt) / 60000));
       if (vehicles.length) {
         $("bus-count").textContent = vehicles.length.toLocaleString();
+        $("live-fleet-count").textContent = vehicles.length.toLocaleString();
+        $("live-fleet-updated").textContent = ageMinutes ? ageMinutes + " MIN AGO" : "JUST UPDATED";
         $("last-update").textContent = "GPS " + (ageMinutes ? ageMinutes + " MIN AGO" : "JUST UPDATED");
         setStatus("online", "LIVE GPS · " + vehicles.length + (ageMinutes ? " · " + ageMinutes + "M" : ""));
       } else {
-        $("bus-count").textContent = "—";
+        $("bus-count").textContent = "0";
+        $("live-fleet-count").textContent = "0";
+        $("live-fleet-updated").textContent = "NO POSITIONS";
         $("last-update").textContent = "NO VERIFIED GPS POSITIONS";
         setStatus("waiting", reportedVehicleCount ? "NO VERIFIED GPS POSITIONS" : "NO BUSES REPORTED");
       }
@@ -425,6 +437,8 @@
       state.vehicles = [];
       setSourceData("buses", emptyFeatureCollection());
       $("bus-count").textContent = "—";
+      $("live-fleet-count").textContent = "—";
+      $("live-fleet-updated").textContent = "UNAVAILABLE";
       $("last-update").textContent = "GPS DATA UNAVAILABLE";
       setStatus("error", "LIVE GPS TEMPORARILY UNAVAILABLE");
     } finally {
@@ -661,6 +675,23 @@
     return data;
   }
 
+  function gtfsServiceTimeEpoch(clock, serviceDate) {
+    const match = /^(\\d{1,3}):(\\d{2}):(\\d{2})$/.exec(String(clock || ""));
+    if (!match || !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(serviceDate || ""))) return null;
+    const [year, month, day] = serviceDate.split("-").map(Number);
+    const utcMidnight = Date.UTC(year, month - 1, day);
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Dublin", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    }).formatToParts(new Date(utcMidnight));
+    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    const dublinAtUtc = Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day),
+      Number(values.hour), Number(values.minute), Number(values.second));
+    const dublinOffset = dublinAtUtc - utcMidnight;
+    const serviceSeconds = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+    return (utcMidnight - dublinOffset) / 1000 + serviceSeconds;
+  }
+
   async function loadStopDepartures(stop, target = $("sheet-content")) {
     const container = target;
     const requestId = ++state.departureRequestId;
@@ -711,10 +742,12 @@
       const shard = await loadScheduleShard(stop.schedule_shard);
       if (requestId !== state.departureRequestId) return;
       const all = Array.isArray(shard[String(stop.id)]) ? shard[String(stop.id)] : [];
-      const now = new Intl.DateTimeFormat("en-GB", {
-        timeZone: "Europe/Dublin", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
-      }).format(new Date());
-      const upcoming = all.filter((item) => item.time && item.time >= now && !item.time.startsWith("24")).slice(0, 15);
+      const serviceDate = state.meta?.service_date;
+      const upcoming = all.map((item) => ({
+        ...item,
+        departureEpoch: gtfsServiceTimeEpoch(item.time, serviceDate)
+      })).filter((item) => Number.isFinite(item.departureEpoch) && item.departureEpoch > nowEpoch)
+        .sort((left, right) => left.departureEpoch - right.departureEpoch).slice(0, 15);
       const heading = document.createElement("p");
       heading.className = "sheet-subtitle";
       heading.textContent = "SCHEDULED TIMES · " + safeText(state.meta?.service_date, "Official timetable");
@@ -728,14 +761,17 @@
       if (!upcoming.length) {
         const empty = document.createElement("div");
         empty.className = "empty-state";
-        empty.innerHTML = '<span class="empty-mark">✓</span><div><strong>No more scheduled departures today</strong><p>This is timetable information, not a live vehicle prediction.</p></div>';
+        empty.innerHTML = '<span class="empty-mark">✓</span><div><strong>No more scheduled departures in this service day</strong><p>This is timetable information, not a live vehicle prediction.</p></div>';
         container.appendChild(empty);
         return;
       }
       upcoming.forEach((item) => {
         const title = "Route " + safeText(item.route, "Unknown") + (item.headsign ? " · " + item.headsign : "");
-        const subtitle = "Scheduled departure · Stop " + safeText(stop.code || stop.id);
-        container.appendChild(makeRow(title, subtitle, item.time.slice(0, 5), () => {
+        const departureDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Dublin", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(item.departureEpoch * 1000));
+        const serviceDayOffset = Math.round((Date.parse(departureDate + "T12:00:00Z") - Date.parse(serviceDate + "T12:00:00Z")) / 86400000);
+        const clockTime = new Date(item.departureEpoch * 1000).toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Dublin" });
+        const subtitle = "Scheduled departure · Stop " + safeText(stop.code || stop.id) + (serviceDayOffset > 0 ? " · NEXT DAY" : "");
+        container.appendChild(makeRow(title, subtitle, clockTime, () => {
           map.easeTo({ center: [stop.lon, stop.lat], zoom: Math.max(map.getZoom(), 16) });
         }));
       });
