@@ -318,6 +318,12 @@
         if (!Number.isFinite(fetchedAt) || Date.now() - fetchedAt > 7 * 60 * 1000 || fetchedAt > Date.now() + 60000) {
           throw new Error("The NTA gateway returned a stale vehicle snapshot.");
         }
+        const arrivalsSnapshot = await getJson(SNAPSHOT_BASE + "/arrivals.json?ts=" + now, { cache: "no-store" }).catch(() => null);
+        const arrivalStamp = Date.parse(arrivalsSnapshot?.fetchedAt || "");
+        state.realtimeArrivals = arrivalsSnapshot?.arrivalsByStop && Number.isFinite(arrivalStamp) &&
+          Date.now() - arrivalStamp <= 7 * 60 * 1000 && arrivalStamp <= Date.now() + 60000
+          ? arrivalsSnapshot : null;
+        state.realtimeArrivalsFetchedAt = Number.isFinite(arrivalStamp) ? arrivalStamp : 0;
       } else {
         const [vehiclesSnapshot, arrivalsSnapshot] = await Promise.all([
           getJson(SNAPSHOT_BASE + "/vehicles.json?ts=" + now, { cache: "no-store" }),
@@ -479,9 +485,15 @@
         return;
       }
       const center = state.userPosition || map.getCenter().toArray();
-      const nearby = state.stops.map((stop) => ({
-        stop, distance: distanceKm(center, [stop.lon, stop.lat])
-      })).sort((a, b) => a.distance - b.distance).slice(0, 12);
+      const nearby = [];
+      state.stops.forEach((stop) => {
+        const distance = distanceKm(center, [stop.lon, stop.lat]);
+        if (nearby.length === 12 && distance >= nearby[nearby.length - 1].distance) return;
+        let index = 0;
+        while (index < nearby.length && nearby[index].distance <= distance) index += 1;
+        nearby.splice(index, 0, { stop, distance });
+        if (nearby.length > 12) nearby.pop();
+      });
       if (!nearby.length) {
         container.innerHTML = '<div class="empty-state"><div><strong>No stops in this view</strong><p>Move the map or search for a stop.</p></div></div>';
         return;
@@ -611,60 +623,16 @@
     return Number.isFinite(parsed) ? parsed / 1000 : null;
   }
 
-  async function loadTripUpdates(force = false) {
+  async function loadTripUpdates() {
     const container = $("sheet-content");
-    if (!state.liveEnabled) {
-      container.innerHTML = '<div class="empty-state"><span class="empty-mark">↗</span><div><strong>Live departures are not connected</strong><p>The timetable map is separate from live predictions. Departure times will appear when the authenticated NTA trip-update feed is configured and verified.</p></div></div>';
-      return;
-    }
-    if (state.tripBusy) return;
-    if (!force && state.departures.length && Date.now() - state.lastTripFetch < LIVE_INTERVAL) {
-      renderDepartures();
-      return;
-    }
-    state.tripBusy = true;
-    container.innerHTML = '<div class="empty-state"><span class="empty-mark">…</span><div><strong>Checking live departures</strong><p>Matching current NTA trip updates to official bus stops.</p></div></div>';
-    try {
-      const payload = await getJson(API_BASE + "/api/trip-updates", { cache: "no-store" });
-      const entities = Array.isArray(payload) ? payload :
-        Array.isArray(payload.entity) ? payload.entity :
-        Array.isArray(payload.tripUpdates) ? payload.tripUpdates :
-        Array.isArray(payload.data) ? payload.data : null;
-      if (!entities) throw new Error("The trip-update response is not a recognised GTFS-Realtime feed.");
-      const stopById = new Map(state.stops.map((stop) => [String(stop.id), stop]));
-      const routeById = new Map(state.routes.map((route) => [String(route.route_id), route]));
-      const now = Date.now() / 1000;
-      const departures = [];
-      entities.forEach((entity) => {
-        const update = entity.tripUpdate || entity.trip_update || entity;
-        const trip = update.trip || {};
-        const route = routeById.get(String(trip.routeId ?? trip.route_id ?? ""));
-        const routeName = route?.short_name || String(trip.routeId ?? trip.route_id ?? "");
-        const stopUpdates = update.stopTimeUpdate || update.stop_time_update || [];
-        stopUpdates.forEach((stopUpdate) => {
-          const stopId = String(stopUpdate.stopId ?? stopUpdate.stop_id ?? "");
-          const stop = stopById.get(stopId);
-          if (!stop) return;
-          const departure = stopUpdate.departure || {};
-          const arrival = stopUpdate.arrival || {};
-          const epoch = toEpochSeconds(departure.time ?? arrival.time);
-          const relationship = String(stopUpdate.scheduleRelationship ?? stopUpdate.schedule_relationship ?? "").toUpperCase();
-          if (relationship === "SKIPPED" || relationship === "NO_DATA") return;
-          if (!epoch || epoch < now - 60 || epoch > now + 90 * 60) return;
-          departures.push({
-            stop, routeName, epoch, cancelled: relationship === "CANCELED" || relationship === "CANCELLED" || String(trip.scheduleRelationship ?? trip.schedule_relationship ?? "").toUpperCase() === "CANCELED"
-          });
-        });
-      });
-      state.departures = departures.sort((a, b) => a.epoch - b.epoch).slice(0, 60);
-      state.lastTripFetch = Date.now();
-      renderDepartures();
-    } catch (error) {
-      console.warn("CICAN BUS trip updates:", error);
-      container.innerHTML = '<div class="empty-state"><span class="empty-mark">!</span><div><strong>Live departures unavailable</strong><p>The trip-update feed could not be matched to the current stop and route data. No estimated times have been invented.</p></div></div>';
-    } finally {
-      state.tripBusy = false;
-    }
+    const stamp = Date.parse(state.realtimeArrivals?.fetchedAt || "");
+    const fresh = Number.isFinite(stamp) && Date.now() - stamp <= 7 * 60 * 1000 && stamp <= Date.now() + 60000;
+    const predictionCount = fresh
+      ? Object.values(state.realtimeArrivals.arrivalsByStop || {}).reduce((total, items) => total + (Array.isArray(items) ? items.length : 0), 0)
+      : 0;
+    container.innerHTML = '<div class="empty-state"><span class="empty-mark">↗</span><div><strong>Select a bus stop to see arrivals</strong><p>' +
+      (fresh ? predictionCount.toLocaleString() + ' NTA arrival predictions are available from the latest verified snapshot.' : 'Live arrival predictions are currently unavailable. Official scheduled departures remain available when you select a stop.') +
+      '</p></div></div>';
   }
 
   function renderDepartures() {
