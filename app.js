@@ -40,7 +40,7 @@
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         }
       },
-      layers: [{ id: "basemap", type: "raster", source: "basemap" }]
+      layers: [{ id: "basemap", type: "raster", source: "basemap", paint: { "raster-saturation": -0.82, "raster-brightness-min": 0.08, "raster-brightness-max": 0.76, "raster-contrast": 0.08 } }]
     },
     attributionControl: true,
     cooperativeGestures: true
