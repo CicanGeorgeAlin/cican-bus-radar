@@ -43,6 +43,28 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertNotIn("Ocp-Apim-Subscription-Key", source)
         self.assertNotIn("NTA_API_KEY", source)
 
+    def test_live_vehicle_feed_supports_worker_and_verified_snapshot_shapes(self):
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn('const SNAPSHOT_BASE = "https://cicangeorgealin.github.io/cican-bus/data"', source)
+        self.assertIn('Array.isArray(feed?.entity)', source)
+        self.assertIn('Array.isArray(feed?.vehicles)', source)
+        self.assertIn('routeById.has(vehicle.routeId)', source)
+
+    def test_stale_gps_and_arrival_snapshots_are_never_presented_as_live(self):
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn('Date.now() - fetchedAt > 7 * 60 * 1000', source)
+        self.assertIn('GPS SNAPSHOT STALE', source)
+        self.assertIn('Date.now() - liveStamp <= 7 * 60 * 1000', source)
+        self.assertIn('NTA LIVE PREDICTIONS', source)
+
+    def test_timetable_downloads_are_small_and_nearby_render_is_bounded(self):
+        builder = (ROOT / "scripts" / "build_gtfs.py").read_text(encoding="utf-8")
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn('% 128', builder)
+        self.assertIn('for shard in range(128)', builder)
+        self.assertIn('while (state.scheduleShards.size > 3)', source)
+        self.assertIn('if (nearby.length > 12) nearby.pop()', source)
+
 
 if __name__ == "__main__":
     unittest.main()
