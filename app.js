@@ -16,7 +16,7 @@
     search: "", routeFilter: null, liveEnabled: false, lastLiveFetch: 0, departures: [], lastTripFetch: 0, tripBusy: false, scheduleShards: new Map(), selectedStop: null,
     liveMode: "snapshot", realtimeArrivals: null, realtimeArrivalsFetchedAt: 0,
     liveTimer: null, stopDataReady: false, routeDataReady: false, meta: null,
-    userPosition: null, expanded: false, requestBusy: false, followVehicleId: null
+    userPosition: null, expanded: false, requestBusy: false, followVehicleId: null, departureRequestId: 0
   };
 
   const emptyFeatureCollection = () => ({ type: "FeatureCollection", features: [] });
@@ -466,7 +466,7 @@
     $("selected-departures").replaceChildren();
     loadStopDepartures(stop, $("selected-departures"));
     map.easeTo({ center: coordinates, zoom: Math.max(map.getZoom(), 16), offset: [0, -70] });
-    setTab("departures");
+    if (state.activeTab === "departures") setTab("nearby");
   }
 
   function showBus(bus, coordinates) {
@@ -615,6 +615,7 @@
 
   async function loadStopDepartures(stop, target = $("sheet-content")) {
     const container = target;
+    const requestId = ++state.departureRequestId;
     container.innerHTML = '<div class="empty-state"><span class="empty-mark">…</span><div><strong>Loading today’s timetable</strong><p>Reading the official scheduled departures for this stop.</p></div></div>';
     try {
       if (state.meta?.service_date) {
@@ -657,6 +658,7 @@
         return;
       }
       const shard = await loadScheduleShard(stop.schedule_shard);
+      if (requestId !== state.departureRequestId) return;
       const all = Array.isArray(shard[String(stop.id)]) ? shard[String(stop.id)] : [];
       const now = new Intl.DateTimeFormat("en-GB", {
         timeZone: "Europe/Dublin", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
@@ -685,6 +687,7 @@
       note.textContent = "Scheduled times from the official TFI GTFS dataset. Actual arrivals may differ.";
       container.appendChild(note);
     } catch (error) {
+      if (requestId !== state.departureRequestId) return;
       console.warn("CICAN DUBLIN TRANSPORT stop timetable:", error);
       container.innerHTML = '<div class="empty-state"><span class="empty-mark">!</span><div><strong>Timetable unavailable</strong><p>The scheduled departures for this stop could not be loaded. Please try again.</p></div></div>';
     }
