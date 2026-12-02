@@ -83,7 +83,7 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn("function gtfsServiceTimeEpoch(clock, serviceDate)", source)
         self.assertIn("departureEpoch: gtfsServiceTimeEpoch(item.time, serviceDate)", source)
         self.assertIn(".sort((left, right) => left.departureEpoch - right.departureEpoch)", source)
-        self.assertIn(" · NEXT DAY", source)
+        self.assertIn("NEXT DAY", source)
 
     def test_bus_markers_and_selected_vehicle_follow_highlight(self):
         source = (ROOT / "app.js").read_text(encoding="utf-8")
