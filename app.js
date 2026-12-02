@@ -63,13 +63,24 @@
   }
 
   async function getJson(url, options = {}) {
-    const response = await fetch(url, {
-      cache: options.cache || "default",
-      headers: { Accept: "application/json" },
-      signal: options.signal
-    });
-    if (!response.ok) throw new Error("HTTP " + response.status + " for " + url);
-    return response.json();
+    const controller = new AbortController();
+    const timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : 20000;
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    if (options.signal) {
+      if (options.signal.aborted) controller.abort();
+      else options.signal.addEventListener("abort", () => controller.abort(), { once: true });
+    }
+    try {
+      const response = await fetch(url, {
+        cache: options.cache || "default",
+        headers: { Accept: "application/json" },
+        signal: controller.signal
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status + " for " + url);
+      return await response.json();
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   function featureCollection(items, kind) {
