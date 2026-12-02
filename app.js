@@ -212,7 +212,6 @@
       state.stopDataReady = true;
       state.routeDataReady = true;
       setSourceData("stops", featureCollection(stops, "stop"));
-      setSourceData("routes", shapes);
       $("stop-count").textContent = stops.length.toLocaleString();
       $("route-count").textContent = routes.length.toLocaleString();
       $("last-update").textContent = "TIMETABLE DATA " + new Date(meta.generated_at).toLocaleDateString();
