@@ -132,12 +132,19 @@
         "line-opacity": 0.83
       }
     });
+    map.addSource("selected-bus", { type: "geojson", data: emptyFeatureCollection() });
+    map.addLayer({ id: "selected-bus-halo", type: "circle", source: "selected-bus", paint: { "circle-radius": 21, "circle-color": "#20d6a5", "circle-opacity": 0.18 } });
+    map.addLayer({ id: "selected-bus-ring", type: "circle", source: "selected-bus", paint: { "circle-radius": 13, "circle-color": "#20d6a5", "circle-opacity": 0.16, "circle-stroke-color": "#baffeb", "circle-stroke-width": 2.5 } });
     map.addSource("user-location", { type: "geojson", data: emptyFeatureCollection() });
     map.addLayer({ id: "user-accuracy", type: "fill", source: "user-location", filter: ["==", ["get", "feature_kind"], "accuracy"], paint: { "fill-color": "#4da3ff", "fill-opacity": 0.13 } });
     map.addLayer({ id: "user-accuracy-outline", type: "line", source: "user-location", filter: ["==", ["get", "feature_kind"], "accuracy"], paint: { "line-color": "#75baff", "line-width": 1.5, "line-opacity": 0.72 } });
     map.addLayer({ id: "user-location-halo", type: "circle", source: "user-location", filter: ["==", ["get", "feature_kind"], "position"], paint: { "circle-radius": 15, "circle-color": "#4da3ff", "circle-opacity": 0.2 } });
     map.addLayer({ id: "user-location-dot", type: "circle", source: "user-location", filter: ["==", ["get", "feature_kind"], "position"], paint: { "circle-radius": 7, "circle-color": "#1687ff", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } });
     map.addSource("buses", { type: "geojson", data: emptyFeatureCollection() });
+    map.addLayer({
+      id: "bus-halo", type: "circle", source: "buses",
+      paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 10, 15, 15], "circle-color": "#20d6a5", "circle-opacity": 0.2 }
+    });
     map.addLayer({
       id: "bus-points", type: "circle", source: "buses",
       paint: {
@@ -197,7 +204,7 @@
     const showRoutes = layer === "routes" || Boolean(state.routeFilter);
     ["stop-points", "stop-clusters", "stop-cluster-count"].forEach((id) =>
       map.setLayoutProperty(id, "visibility", showStops ? "visible" : "none"));
-    ["bus-points", "bus-labels", "bus-direction"].forEach((id) =>
+    ["bus-halo", "bus-points", "bus-labels", "bus-direction"].forEach((id) =>
       map.setLayoutProperty(id, "visibility", showBuses ? "visible" : "none"));
     map.setLayoutProperty("route-lines", "visibility", showRoutes ? "visible" : "none");
     document.querySelectorAll(".layer-button").forEach((button) => {
@@ -388,9 +395,11 @@
       if (state.followVehicleId) {
         const followed = vehicles.find((vehicle) => String(vehicle.id) === state.followVehicleId);
         if (followed) {
+          setSourceData("selected-bus", featureCollection([followed], "bus"));
           map.easeTo({ center: [followed.lon, followed.lat], duration: 850, essential: false });
         } else {
           state.followVehicleId = null;
+          setSourceData("selected-bus", emptyFeatureCollection());
           toast("The followed bus is no longer reporting a fresh GPS position.");
         }
       }
@@ -501,6 +510,7 @@
   function showBus(bus, coordinates) {
     state.selectedStop = null;
     setSourceData("selected-stop", emptyFeatureCollection());
+    setSourceData("selected-bus", featureCollection([bus], "bus"));
     $("selected-departures").hidden = true;
     $("selected-departures").replaceChildren();
     state.routeFilter = null;
@@ -515,6 +525,7 @@
         { label: "Open directions", href: "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(coordinates[1] + "," + coordinates[0]) },
         { label: state.followVehicleId === String(bus.id) ? "Stop following" : "Follow this bus", onClick: () => {
           state.followVehicleId = state.followVehicleId === String(bus.id) ? null : String(bus.id);
+          setSourceData("selected-bus", state.followVehicleId ? featureCollection([bus], "bus") : emptyFeatureCollection());
           toast(state.followVehicleId ? "Following vehicle " + bus.id + " · map will track fresh GPS updates." : "Live bus following stopped.");
           showBus(bus, coordinates);
         }}
