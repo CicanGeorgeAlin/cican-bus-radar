@@ -58,6 +58,7 @@ class FrontendSmokeTests(unittest.TestCase):
         source = (ROOT / "app.js").read_text(encoding="utf-8")
         self.assertIn('Date.now() - fetchedAt > 7 * 60 * 1000', source)
         self.assertIn('GPS SNAPSHOT STALE', source)
+        self.assertIn('NO VERIFIED GPS POSITIONS', source)
         self.assertIn('Date.now() - liveStamp <= 7 * 60 * 1000', source)
         self.assertIn('NTA LIVE PREDICTIONS', source)
 
