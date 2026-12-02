@@ -154,3 +154,20 @@ button{color:inherit}
  .map-tools{top:82px;right:22px}
  .selected-card{top:155px;left:22px}
 }
+
+
+/* CICAN DUBLIN TRANSPORT — compact stop departures inside the map card */
+.brand-sub{max-width:116px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.13em}
+.selected-card{max-height:min(66vh,620px);overflow-y:auto;overscroll-behavior:contain}
+.selected-departures{margin-top:13px;padding-top:11px;border-top:1px solid var(--line-soft);max-height:34vh;overflow-y:auto;overscroll-behavior:contain}
+.selected-departures[hidden]{display:none}
+.selected-departures .sheet-subtitle{margin:0 0 7px;color:#aab8b2;font-size:9px;line-height:1.45;letter-spacing:.04em}
+.selected-departures .data-row{padding:9px 2px}
+.selected-departures .data-row-main strong{font-size:11px}
+.selected-departures .data-row-main small{font-size:9px}
+.selected-departures .data-row-side{font-size:11px;font-weight:800;color:#ffe39a}
+@media(max-width:600px){
+ .selected-card{max-height:58vh}
+ .selected-departures{max-height:27vh}
+ .brand-sub{max-width:104px;font-size:8px}
+}
