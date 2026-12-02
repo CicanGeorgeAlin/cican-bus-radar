@@ -446,6 +446,7 @@
     showSelected("LIVE VEHICLE", "Route " + safeText(bus.route, "Unknown"),
       safeText(bus.destination, "Destination not supplied by the feed"),
       ["Vehicle " + bus.id, safeText(bus.operator, "NTA feed"), "Observed " + time],
+    if (state.activeTab === "departures") setTab("nearby");
       [{ label: "Open directions", href: "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(coordinates[1] + "," + coordinates[0]) }]);
     map.easeTo({ center: coordinates, zoom: Math.max(map.getZoom(), 15), offset: [0, -70] });
   }
