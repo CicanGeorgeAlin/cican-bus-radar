@@ -1,4 +1,4 @@
-/* CICAN BUS — map-first website
+/* CICAN DUBLIN TRANSPORT — map-first website
    Static routes/stops come from the official TFI GTFS schedule feed.
    Live vehicle positions are shown only when the authenticated NTA Worker
    reports that its secret is configured and returns valid coordinates.
@@ -232,7 +232,7 @@
       renderTab();
       renderSearch();
     } catch (error) {
-      console.warn("CICAN BUS static network data:", error);
+      console.warn("CICAN DUBLIN TRANSPORT static network data:", error);
       $("sheet-content").innerHTML = '<div class="empty-state"><span class="empty-mark">!</span><div><strong>Network dataset is being prepared</strong><p>The map is ready. Official stop and route data will appear after the first GTFS refresh completes.</p></div></div>';
       $("last-update").textContent = "STATIC DATA NOT PUBLISHED";
       setStatus("waiting", "MAP READY · DATA PENDING");
@@ -254,7 +254,7 @@
         })
         .catch((error) => {
           state.routeShapesPromise = null;
-          console.warn("CICAN BUS route geometry:", error);
+          console.warn("CICAN DUBLIN TRANSPORT route geometry:", error);
           toast("Route geometry could not be loaded. Please try again.");
           return false;
         });
@@ -315,7 +315,7 @@
       state.liveMode = "snapshot";
       state.liveEnabled = true;
       setStatus("waiting", "CONNECTING TO NTA GPS SNAPSHOTS");
-      console.info("CICAN BUS gateway unavailable; using verified published snapshots:", error.message);
+      console.info("CICAN DUBLIN TRANSPORT gateway unavailable; using verified published snapshots:", error.message);
       return true;
     }
   }
@@ -345,7 +345,7 @@
         const [vehiclesSnapshot, arrivalsSnapshot] = await Promise.all([
           getJson(SNAPSHOT_BASE + "/vehicles.json?ts=" + now, { cache: "no-store" }),
           getJson(SNAPSHOT_BASE + "/arrivals.json?ts=" + now, { cache: "no-store" }).catch((error) => {
-            console.info("CICAN BUS arrival snapshot unavailable:", error.message);
+            console.info("CICAN DUBLIN TRANSPORT arrival snapshot unavailable:", error.message);
             return null;
           })
         ]);
@@ -398,7 +398,7 @@
       }
       renderTab();
     } catch (error) {
-      console.warn("CICAN BUS live feed:", error);
+      console.warn("CICAN DUBLIN TRANSPORT live feed:", error);
       if (state.liveMode === "worker") {
         state.liveMode = "snapshot";
         state.requestBusy = false;
@@ -462,12 +462,17 @@
     $("selected-description").textContent = (routes.length ? "Routes serving this stop: " + routes.join(", ") + ". " : "Route associations are not available in this record. ") +
       (nearestBus ? "Nearest currently reporting bus on a served route: Route " + safeText(nearestBus.bus.route) + ", approximately " + (nearestBus.distance < 1 ? Math.round(nearestBus.distance * 1000) + " metres" : nearestBus.distance.toFixed(1) + " kilometres") + " away in a straight line. This is not an arrival-time estimate." : "No matching live bus GPS position is currently available.");
     state.selectedStop = stop;
+    $("selected-departures").hidden = false;
+    $("selected-departures").replaceChildren();
+    loadStopDepartures(stop, $("selected-departures"));
     map.easeTo({ center: coordinates, zoom: Math.max(map.getZoom(), 16), offset: [0, -70] });
     setTab("departures");
   }
 
   function showBus(bus, coordinates) {
     state.selectedStop = null;
+    $("selected-departures").hidden = true;
+    $("selected-departures").replaceChildren();
     state.routeFilter = null;
     state.selectedLayer = "all";
     if (map.getLayer("route-lines")) map.setFilter("route-lines", null);
@@ -489,6 +494,8 @@
   }
 
   async function selectRoute(routeId) {
+    $("selected-departures").hidden = true;
+    $("selected-departures").replaceChildren();
     const route = state.routes.find((item) => item.route_id === routeId);
     if (!route) return;
     state.selectedStop = null;
@@ -606,8 +613,8 @@
     return data;
   }
 
-  async function loadStopDepartures(stop) {
-    const container = $("sheet-content");
+  async function loadStopDepartures(stop, target = $("sheet-content")) {
+    const container = target;
     container.innerHTML = '<div class="empty-state"><span class="empty-mark">…</span><div><strong>Loading today’s timetable</strong><p>Reading the official scheduled departures for this stop.</p></div></div>';
     try {
       if (state.meta?.service_date) {
@@ -678,7 +685,7 @@
       note.textContent = "Scheduled times from the official TFI GTFS dataset. Actual arrivals may differ.";
       container.appendChild(note);
     } catch (error) {
-      console.warn("CICAN BUS stop timetable:", error);
+      console.warn("CICAN DUBLIN TRANSPORT stop timetable:", error);
       container.innerHTML = '<div class="empty-state"><span class="empty-mark">!</span><div><strong>Timetable unavailable</strong><p>The scheduled departures for this stop could not be loaded. Please try again.</p></div></div>';
     }
   }
