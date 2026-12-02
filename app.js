@@ -13,7 +13,8 @@
   const $ = (id) => document.getElementById(id);
   const state = {
     stops: [], routes: [], routeShapes: null, routeShapesLoaded: false, routeShapesPromise: null, vehicles: [], selectedLayer: "all", activeTab: "nearby",
-    search: "", routeFilter: null, liveEnabled: false, lastLiveFetch: 0, departures: [], lastTripFetch: 0, tripBusy: false, scheduleShards: new Map(), selectedStop: null,\n    liveMode: "snapshot", realtimeArrivals: null, realtimeArrivalsFetchedAt: 0,
+    search: "", routeFilter: null, liveEnabled: false, lastLiveFetch: 0, departures: [], lastTripFetch: 0, tripBusy: false, scheduleShards: new Map(), selectedStop: null,
+    liveMode: "snapshot", realtimeArrivals: null, realtimeArrivalsFetchedAt: 0,
     liveTimer: null, stopDataReady: false, routeDataReady: false, meta: null,
     userPosition: null, expanded: false, requestBusy: false
   };
