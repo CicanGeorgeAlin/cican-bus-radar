@@ -381,6 +381,12 @@
       renderTab();
     } catch (error) {
       console.warn("CICAN BUS live feed:", error);
+      if (state.liveMode === "worker") {
+        state.liveMode = "snapshot";
+        state.requestBusy = false;
+        await refreshLiveVehicles(true);
+        return;
+      }
       state.vehicles = [];
       setSourceData("buses", emptyFeatureCollection());
       $("bus-count").textContent = "—";
