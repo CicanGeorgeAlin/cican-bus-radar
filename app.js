@@ -7,12 +7,13 @@
   "use strict";
 
   const API_BASE = "https://cican-bus-radar-api.george-cican.workers.dev";
+  const SNAPSHOT_BASE = "https://cicangeorgealin.github.io/cican-bus/data";
   const DUBLIN = [-6.2603, 53.3498];
   const LIVE_INTERVAL = 65000;
   const $ = (id) => document.getElementById(id);
   const state = {
     stops: [], routes: [], routeShapes: null, routeShapesLoaded: false, routeShapesPromise: null, vehicles: [], selectedLayer: "all", activeTab: "nearby",
-    search: "", routeFilter: null, liveEnabled: false, lastLiveFetch: 0, departures: [], lastTripFetch: 0, tripBusy: false, scheduleShards: new Map(), selectedStop: null,
+    search: "", routeFilter: null, liveEnabled: false, lastLiveFetch: 0, departures: [], lastTripFetch: 0, tripBusy: false, scheduleShards: new Map(), selectedStop: null,\n    liveMode: "snapshot", realtimeArrivals: null, realtimeArrivalsFetchedAt: 0,
     liveTimer: null, stopDataReady: false, routeDataReady: false, meta: null,
     userPosition: null, expanded: false, requestBusy: false
   };
@@ -250,49 +251,55 @@
   }
 
   function normaliseVehicleFeed(payload) {
-    let list = Array.isArray(payload) ? payload :
-      Array.isArray(payload.vehicles) ? payload.vehicles :
-      Array.isArray(payload.data) ? payload.data :
-      Array.isArray(payload.entity) ? payload.entity.map((entity) => entity.vehicle || entity) : null;
-    if (!list) throw new Error("The live vehicle response is not a recognised GTFS-Realtime vehicle feed.");
+    const feed = payload?.data && typeof payload.data === "object" ? payload.data : payload;
+    const list = Array.isArray(feed) ? feed :
+      Array.isArray(feed?.vehicles) ? feed.vehicles :
+      Array.isArray(feed?.entity) ? feed.entity.map((entity) => entity.vehicle || entity) : null;
+    if (!list) throw new Error("The live vehicle response is not a recognised NTA vehicle feed.");
+    const routeById = new Map(state.routes.map((route) => [String(route.route_id), route]));
+    const now = Date.now() / 1000;
     return list.map((item) => {
       const vehicle = (item.vehicle && item.vehicle.position) ? item.vehicle : item;
       const position = vehicle.position || vehicle.vehicle_position || {};
       const trip = vehicle.trip || {};
       const descriptor = vehicle.vehicle || item.vehicle || {};
+      const routeId = String(vehicle.routeId ?? vehicle.route_id ?? trip.routeId ?? trip.route_id ?? "");
+      const route = routeById.get(routeId);
+      const rawTimestamp = Number(vehicle.timestamp ?? vehicle.observed_at ?? position.timestamp ?? 0);
+      const timestamp = rawTimestamp > 1e12 ? rawTimestamp / 1000 : rawTimestamp;
       const lat = Number(vehicle.lat ?? vehicle.latitude ?? position.latitude);
       const lon = Number(vehicle.lon ?? vehicle.longitude ?? position.longitude);
       return {
-        id: safeText(vehicle.id ?? vehicle.vehicle_id ?? descriptor.id ?? item.id, "unknown"),
-        route: safeText(vehicle.route ?? vehicle.route_short_name ?? trip.routeId ?? trip.route_id, ""),
+        id: safeText(vehicle.id ?? vehicle.vehicle_id ?? descriptor.id ?? descriptor.label ?? item.id, "unknown"),
+        route: safeText(vehicle.route ?? vehicle.route_short_name ?? route?.short_name ?? trip.routeId ?? trip.route_id, ""),
+        routeId,
         destination: safeText(vehicle.destination ?? vehicle.headsign, ""),
-        operator: safeText(vehicle.operator ?? vehicle.agency_name, "NTA feed"),
-        timestamp: Number(vehicle.timestamp ?? vehicle.observed_at ?? position.timestamp ?? 0),
-        lat, lon
+        operator: safeText(vehicle.operator ?? vehicle.agency_name ?? route?.agency, "NTA feed"),
+        timestamp, lat, lon
       };
     }).filter((vehicle) =>
       vehicle.id !== "unknown" &&
       Number.isFinite(vehicle.lat) && Number.isFinite(vehicle.lon) &&
-      Math.abs(vehicle.lat) <= 90 && Math.abs(vehicle.lon) <= 180
+      vehicle.lat >= 51.2 && vehicle.lat <= 55.8 &&
+      vehicle.lon >= -11.2 && vehicle.lon <= -5.2 &&
+      vehicle.timestamp > 0 && now - vehicle.timestamp <= 300 && now - vehicle.timestamp >= -60 &&
+      (!vehicle.routeId || routeById.has(vehicle.routeId))
     );
   }
 
   async function checkLiveService() {
     try {
       const health = await getJson(API_BASE + "/health", { cache: "no-store" });
-      state.liveEnabled = health.configured === true;
-      if (!state.liveEnabled) {
-        setStatus("waiting", "LIVE FEED NOT CONFIGURED");
-        $("bus-count").textContent = "—";
-        return false;
-      }
-      setStatus("online", "LIVE FEED AVAILABLE");
+      state.liveMode = health.configured === true ? "worker" : "snapshot";
+      state.liveEnabled = true;
+      setStatus("waiting", state.liveMode === "worker" ? "CONNECTING TO NTA LIVE FEED" : "CONNECTING TO NTA GPS SNAPSHOTS");
       return true;
     } catch (error) {
-      state.liveEnabled = false;
-      setStatus("error", "LIVE FEED UNREACHABLE");
-      console.info("CICAN BUS health check:", error.message);
-      return false;
+      state.liveMode = "snapshot";
+      state.liveEnabled = true;
+      setStatus("waiting", "CONNECTING TO NTA GPS SNAPSHOTS");
+      console.info("CICAN BUS gateway unavailable; using verified published snapshots:", error.message);
+      return true;
     }
   }
 
@@ -303,17 +310,60 @@
     state.requestBusy = true;
     state.lastLiveFetch = now;
     try {
-      const payload = await getJson(API_BASE + "/api/vehicles", { cache: "no-store" });
+      let payload;
+      let fetchedAt;
+      if (state.liveMode === "worker") {
+        payload = await getJson(API_BASE + "/api/vehicles", { cache: "no-store" });
+        fetchedAt = Date.parse(payload.fetchedAt || "");
+        if (!Number.isFinite(fetchedAt) || Date.now() - fetchedAt > 7 * 60 * 1000 || fetchedAt > Date.now() + 60000) {
+          throw new Error("The NTA gateway returned a stale vehicle snapshot.");
+        }
+      } else {
+        const [vehiclesSnapshot, arrivalsSnapshot] = await Promise.all([
+          getJson(SNAPSHOT_BASE + "/vehicles.json?ts=" + now, { cache: "no-store" }),
+          getJson(SNAPSHOT_BASE + "/arrivals.json?ts=" + now, { cache: "no-store" }).catch((error) => {
+            console.info("CICAN BUS arrival snapshot unavailable:", error.message);
+            return null;
+          })
+        ]);
+        fetchedAt = Date.parse(vehiclesSnapshot.fetchedAt || "");
+        if (!Number.isFinite(fetchedAt) || Date.now() - fetchedAt > 7 * 60 * 1000 || fetchedAt > Date.now() + 60000) {
+          state.vehicles = [];
+          state.realtimeArrivals = null;
+          setSourceData("buses", emptyFeatureCollection());
+          $("bus-count").textContent = "—";
+          $("last-update").textContent = "GPS SNAPSHOT OUT OF DATE";
+          setStatus("waiting", "GPS SNAPSHOT STALE");
+          renderTab();
+          return;
+        }
+        payload = vehiclesSnapshot;
+        if (arrivalsSnapshot) {
+          const arrivalStamp = Date.parse(arrivalsSnapshot.fetchedAt || "");
+          state.realtimeArrivals = arrivalsSnapshot.arrivalsByStop && Number.isFinite(arrivalStamp) &&
+            Date.now() - arrivalStamp <= 7 * 60 * 1000 && arrivalStamp <= Date.now() + 60000
+            ? arrivalsSnapshot : null;
+          state.realtimeArrivalsFetchedAt = Number.isFinite(arrivalStamp) ? arrivalStamp : 0;
+        } else {
+          state.realtimeArrivals = null;
+        }
+      }
       const vehicles = normaliseVehicleFeed(payload);
       state.vehicles = vehicles;
       setSourceData("buses", featureCollection(vehicles, "bus"));
       $("bus-count").textContent = vehicles.length.toLocaleString();
-      $("last-update").textContent = "LIVE " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      setStatus("online", "LIVE VEHICLES · " + vehicles.length);
+      const ageMinutes = Math.max(0, Math.floor((Date.now() - fetchedAt) / 60000));
+      $("last-update").textContent = "GPS " + (ageMinutes ? ageMinutes + " MIN AGO" : "JUST UPDATED");
+      setStatus("online", "LIVE GPS · " + vehicles.length + (ageMinutes ? " · " + ageMinutes + "M" : ""));
       renderTab();
+      if (state.selectedStop && state.activeTab === "departures") loadStopDepartures(state.selectedStop);
     } catch (error) {
       console.warn("CICAN BUS live feed:", error);
-      setStatus("error", "LIVE DATA TEMPORARILY UNAVAILABLE");
+      state.vehicles = [];
+      setSourceData("buses", emptyFeatureCollection());
+      $("bus-count").textContent = "—";
+      $("last-update").textContent = "GPS DATA UNAVAILABLE";
+      setStatus("error", "LIVE GPS TEMPORARILY UNAVAILABLE");
     } finally {
       state.requestBusy = false;
     }
@@ -489,16 +539,45 @@
           return;
         }
       }
+      const nowEpoch = Date.now() / 1000;
+      const liveStamp = Date.parse(state.realtimeArrivals?.fetchedAt || "");
+      const liveFresh = Number.isFinite(liveStamp) && Date.now() - liveStamp <= 7 * 60 * 1000 && liveStamp <= Date.now() + 60000;
+      const liveItems = liveFresh
+        ? (state.realtimeArrivals.arrivalsByStop[String(stop.id)] || state.realtimeArrivals.arrivalsByStop[String(stop.code)] || [])
+            .filter((item) => Number(item.arrivalEpoch) > nowEpoch && Number(item.arrivalEpoch) <= nowEpoch + 4 * 3600)
+            .sort((a, b) => Number(a.arrivalEpoch) - Number(b.arrivalEpoch)).slice(0, 12)
+        : [];
+      container.replaceChildren();
+      if (liveItems.length) {
+        const liveHeading = document.createElement("p");
+        liveHeading.className = "sheet-subtitle";
+        liveHeading.textContent = "NTA LIVE PREDICTIONS · UPDATED " + new Date(liveStamp).toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Dublin" });
+        container.appendChild(liveHeading);
+        liveItems.forEach((item) => {
+          const epoch = Number(item.arrivalEpoch);
+          const minutes = Math.max(0, Math.ceil((epoch - nowEpoch) / 60));
+          const countdown = minutes === 0 ? "DUE" : minutes + " MIN";
+          const title = "Route " + safeText(item.route, "Unknown") + (item.destination ? " · " + item.destination : "");
+          const subtitle = "NTA predicted arrival · " + safeText(item.operator, "Dublin Bus");
+          container.appendChild(makeRow(title, subtitle, countdown, () => {
+            map.easeTo({ center: [stop.lon, stop.lat], zoom: Math.max(map.getZoom(), 16) });
+          }));
+        });
+        const liveNote = document.createElement("p");
+        liveNote.className = "sheet-subtitle";
+        liveNote.textContent = "Predictions from the National Transport Authority. Times can change as buses move.";
+        container.appendChild(liveNote);
+        return;
+      }
       const shard = await loadScheduleShard(stop.schedule_shard);
       const all = Array.isArray(shard[String(stop.id)]) ? shard[String(stop.id)] : [];
       const now = new Intl.DateTimeFormat("en-GB", {
         timeZone: "Europe/Dublin", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
       }).format(new Date());
       const upcoming = all.filter((item) => item.time && item.time >= now && !item.time.startsWith("24")).slice(0, 15);
-      container.replaceChildren();
       const heading = document.createElement("p");
       heading.className = "sheet-subtitle";
-      heading.textContent = "TODAY’S SCHEDULE · " + safeText(state.meta?.service_date, "Official timetable");
+      heading.textContent = "TODAY’S SCHEDULE · " + safeText(state.meta?.service_date, "Official timetable") + (liveFresh ? " · NO LIVE PREDICTIONS" : " · LIVE FEED UNAVAILABLE");
       container.appendChild(heading);
       if (!upcoming.length) {
         const empty = document.createElement("div");
