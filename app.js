@@ -16,7 +16,7 @@
     search: "", routeFilter: null, liveEnabled: false, lastLiveFetch: 0, departures: [], lastTripFetch: 0, tripBusy: false, scheduleShards: new Map(), selectedStop: null,
     liveMode: "snapshot", realtimeArrivals: null, realtimeArrivalsFetchedAt: 0,
     liveTimer: null, stopDataReady: false, routeDataReady: false, meta: null,
-    userPosition: null, expanded: false, requestBusy: false, followVehicleId: null, departureRequestId: 0
+    userPosition: null, expanded: false, requestBusy: false, followVehicleId: null, departureRequestId: 0, searchIndex: []
   };
 
   const emptyFeatureCollection = () => ({ type: "FeatureCollection", features: [] });
@@ -247,6 +247,18 @@
       }
       state.stops = stops;
       state.routes = routes;
+      state.searchIndex = [
+        ...routes.map((route) => ({
+          kind: "ROUTE", ref: route, title: "Route " + route.short_name,
+          subtitle: route.long_name + " · " + route.agency,
+          search: [route.short_name, route.long_name, route.route_id, route.agency].join(" ").toLocaleLowerCase()
+        })),
+        ...stops.map((stop) => ({
+          kind: "STOP", ref: stop, title: stop.name,
+          subtitle: "Stop " + safeText(stop.code || stop.id) + " · Routes " + (stop.routes || []).slice(0, 5).join(", "),
+          search: [stop.name, stop.id, stop.code, ...(stop.routes || [])].join(" ").toLocaleLowerCase()
+        }))
+      ];
       state.meta = meta;
       state.stopDataReady = true;
       state.routeDataReady = true;
@@ -591,9 +603,41 @@
       const bounds = coords.reduce((b, point) => b.extend(point), new maplibregl.LngLatBounds(coords[0], coords[0]));
       map.fitBounds(bounds, { padding: { top: 100, bottom: 220, left: 40, right: 40 }, maxZoom: 14.5, duration: 700 });
     }
+    const routeStops = state.stops.filter((stop) => (stop.routes || []).includes(String(route.short_name)));
+    const routeBuses = state.vehicles.filter((bus) => String(bus.route) === String(route.short_name))
+      .sort((a, b) => b.timestamp - a.timestamp);
     showSelected("BUS ROUTE", route.short_name,
       safeText(route.long_name, "Official scheduled bus route") + " · " + safeText(route.agency),
-      [route.stop_count + " stops", "Scheduled network", "Route " + route.short_name]);
+      [route.stop_count + " stops", routeBuses.length + " fresh GPS buses", "Scheduled network"]);
+    const details = $("selected-departures");
+    details.hidden = false;
+    details.replaceChildren();
+    const fleetHeading = document.createElement("p");
+    fleetHeading.className = "sheet-subtitle";
+    fleetHeading.textContent = routeBuses.length ? "BUSES CURRENTLY REPORTING GPS" : "NO FRESH GPS BUSES REPORTED ON THIS ROUTE";
+    details.appendChild(fleetHeading);
+    routeBuses.slice(0, 8).forEach((bus) => {
+      const observed = new Date(bus.timestamp * 1000).toLocaleTimeString("en-IE", {
+        hour: "2-digit", minute: "2-digit", timeZone: "Europe/Dublin"
+      });
+      details.appendChild(makeRow("Route " + route.short_name + " · Vehicle " + bus.id,
+        safeText(bus.destination, "Destination not supplied") + " · GPS " + observed,
+        "VIEW BUS", () => showBus(bus, [bus.lon, bus.lat])));
+    });
+    const stopsHeading = document.createElement("p");
+    stopsHeading.className = "sheet-subtitle";
+    stopsHeading.textContent = "STOPS SERVED · NOT IN TRAVEL ORDER";
+    details.appendChild(stopsHeading);
+    routeStops.slice().sort((a, b) => a.name.localeCompare(b.name)).slice(0, 18).forEach((stop) => {
+      details.appendChild(makeRow(stop.name, "Stop " + safeText(stop.code || stop.id),
+        "VIEW STOP", () => showStop(stop, [stop.lon, stop.lat])));
+    });
+    if (routeStops.length > 18) {
+      const note = document.createElement("p");
+      note.className = "sheet-subtitle";
+      note.textContent = "Showing 18 of " + routeStops.length + " served stops. Stop order is not supplied in this map view.";
+      details.appendChild(note);
+    }
     if (state.activeTab !== "routes") setTab("routes");
   }
 
@@ -850,29 +894,40 @@
 
   function renderSearch() {
     const box = $("search-results");
-    const query = state.search.trim().toLowerCase();
+    const query = state.search.trim().toLocaleLowerCase().replace(/\\s+/g, " ");
     box.replaceChildren();
     if (!query) { box.hidden = true; return; }
+    const tokens = query.split(" ").filter(Boolean);
     const matches = [];
-    state.routes.filter((route) =>
-      (route.short_name + " " + route.long_name + " " + route.agency).toLowerCase().includes(query)
-    ).slice(0, 5).forEach((route) => matches.push({
-      title: "Route " + route.short_name, subtitle: route.long_name + " · " + route.agency,
-      kind: "ROUTE", click: () => { selectRoute(route.route_id); box.hidden = true; }
-    }));
-    state.stops.filter((stop) =>
-      (stop.name + " " + stop.id + " " + stop.code + " " + (stop.routes || []).join(" ")).toLowerCase().includes(query)
-    ).slice(0, 6).forEach((stop) => matches.push({
-      title: stop.name, subtitle: "Stop " + safeText(stop.code || stop.id) + " · Routes " + (stop.routes || []).slice(0, 5).join(", "),
-      kind: "STOP", click: () => { showStop(stop, [stop.lon, stop.lat]); box.hidden = true; }
-    }));
-    state.vehicles.filter((bus) =>
-      (bus.route + " " + bus.id + " " + bus.destination).toLowerCase().includes(query)
-    ).slice(0, 4).forEach((bus) => matches.push({
-      title: "Route " + safeText(bus.route, "Unknown") + " · Vehicle " + bus.id,
-      subtitle: safeText(bus.destination, "Live vehicle"),
-      kind: "BUS", click: () => { showBus(bus, [bus.lon, bus.lat]); box.hidden = true; }
-    }));
+    const score = (entry) => {
+      let total = 0;
+      const title = entry.title.toLocaleLowerCase();
+      const fields = entry.search;
+      for (const token of tokens) {
+        if (title === token) total += 120;
+        else if (title.startsWith(token)) total += 70;
+        else if (fields.includes(token)) total += 25;
+        else return 0;
+      }
+      if (entry.kind === "ROUTE" && tokens.length === 1 && title === "route " + query) total += 30;
+      return total;
+    };
+    state.searchIndex.forEach((entry) => {
+      const relevance = score(entry);
+      if (relevance) matches.push({ ...entry, relevance });
+    });
+    state.vehicles.forEach((bus) => {
+      const entry = {
+        kind: "BUS", ref: bus,
+        title: "Route " + safeText(bus.route, "Unknown") + " · Vehicle " + bus.id,
+        subtitle: safeText(bus.destination, "Live vehicle"),
+        search: [bus.route, bus.id, bus.destination].join(" ").toLocaleLowerCase()
+      };
+      const relevance = score(entry);
+      if (relevance) matches.push({ ...entry, relevance: relevance + 5 });
+    });
+    const kindOrder = { ROUTE: 0, STOP: 1, BUS: 2 };
+    matches.sort((a, b) => b.relevance - a.relevance || kindOrder[a.kind] - kindOrder[b.kind] || a.title.localeCompare(b.title));
     matches.slice(0, 10).forEach((match) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -887,13 +942,18 @@
       kind.className = "result-kind";
       kind.textContent = match.kind;
       button.append(text, kind);
-      button.addEventListener("click", match.click);
+      button.addEventListener("click", () => {
+        if (match.kind === "ROUTE") selectRoute(match.ref.route_id);
+        else if (match.kind === "STOP") showStop(match.ref, [match.ref.lon, match.ref.lat]);
+        else showBus(match.ref, [match.ref.lon, match.ref.lat]);
+        box.hidden = true;
+      });
       box.appendChild(button);
     });
     if (!matches.length) {
       const noResults = document.createElement("div");
       noResults.className = "search-result";
-      noResults.textContent = state.stopDataReady ? "No matching stops, routes or live vehicles." : "Network data is still loading.";
+      noResults.textContent = state.stopDataReady ? "No matching stops, routes or fresh live vehicles." : "Network data is still loading.";
       box.appendChild(noResults);
     }
     box.hidden = false;
