@@ -18,15 +18,19 @@ class BuildGtfsTests(unittest.TestCase):
                 ["agency_id", "agency_name"],
                 ["db", "Dublin Bus"],
             ],
+            "calendar.txt": [
+                ["service_id", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "start_date", "end_date"],
+                ["weekday", "1", "1", "1", "1", "1", "1", "1", "20260101", "20271231"],
+            ],
             "routes.txt": [
                 ["route_id", "agency_id", "route_short_name", "route_long_name", "route_type", "route_color", "route_text_color"],
                 ["r16", "db", "16", "Dublin Airport - City Centre", "3", "008060", "FFFFFF"],
                 ["rail", "db", "R1", "Rail example", "2", "000000", "FFFFFF"],
             ],
             "trips.txt": [
-                ["route_id", "service_id", "trip_id", "shape_id"],
-                ["r16", "weekday", "trip16", "shape16"],
-                ["rail", "weekday", "triprail", "shapeRail"],
+                ["route_id", "service_id", "trip_id", "shape_id", "direction_id", "trip_headsign"],
+                ["r16", "weekday", "trip16", "shape16", "0", "City Centre"],
+                ["rail", "weekday", "triprail", "shapeRail", "0", "Rail example"],
             ],
             "stops.txt": [
                 ["stop_id", "stop_name", "stop_lat", "stop_lon", "stop_code", "wheelchair_boarding"],
