@@ -129,6 +129,11 @@
         "line-opacity": 0.83
       }
     });
+    map.addSource("user-location", { type: "geojson", data: emptyFeatureCollection() });
+    map.addLayer({ id: "user-accuracy", type: "fill", source: "user-location", filter: ["==", ["get", "feature_kind"], "accuracy"], paint: { "fill-color": "#4da3ff", "fill-opacity": 0.13 } });
+    map.addLayer({ id: "user-accuracy-outline", type: "line", source: "user-location", filter: ["==", ["get", "feature_kind"], "accuracy"], paint: { "line-color": "#75baff", "line-width": 1.5, "line-opacity": 0.72 } });
+    map.addLayer({ id: "user-location-halo", type: "circle", source: "user-location", filter: ["==", ["get", "feature_kind"], "position"], paint: { "circle-radius": 15, "circle-color": "#4da3ff", "circle-opacity": 0.2 } });
+    map.addLayer({ id: "user-location-dot", type: "circle", source: "user-location", filter: ["==", ["get", "feature_kind"], "position"], paint: { "circle-radius": 7, "circle-color": "#1687ff", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } });
     map.addSource("buses", { type: "geojson", data: emptyFeatureCollection() });
     map.addLayer({
       id: "bus-points", type: "circle", source: "buses",
@@ -441,6 +446,26 @@
       $("selected-actions").appendChild(control);
     });
     $("selected-card").hidden = false;
+  }
+
+  function locationFeatures(coordinates, accuracyMeters = 0) {
+    const [lon, lat] = coordinates;
+    const features = [{ type: "Feature", properties: { feature_kind: "position" }, geometry: { type: "Point", coordinates } }];
+    if (Number.isFinite(accuracyMeters) && accuracyMeters > 0) {
+      const points = [];
+      const earthRadius = 6371008.8;
+      const angular = accuracyMeters / earthRadius;
+      const latRad = lat * Math.PI / 180;
+      const lonRad = lon * Math.PI / 180;
+      for (let i = 0; i <= 64; i += 1) {
+        const bearing = i * 2 * Math.PI / 64;
+        const nextLat = Math.asin(Math.sin(latRad) * Math.cos(angular) + Math.cos(latRad) * Math.sin(angular) * Math.cos(bearing));
+        const nextLon = lonRad + Math.atan2(Math.sin(bearing) * Math.sin(angular) * Math.cos(latRad), Math.cos(angular) - Math.sin(latRad) * Math.sin(nextLat));
+        points.push([nextLon * 180 / Math.PI, nextLat * 180 / Math.PI]);
+      }
+      features.unshift({ type: "Feature", properties: { feature_kind: "accuracy" }, geometry: { type: "Polygon", coordinates: [points] } });
+    }
+    return { type: "FeatureCollection", features };
   }
 
   function showStop(stop, coordinates) {
@@ -796,17 +821,39 @@
   }
 
   function locateUser() {
-    if (!navigator.geolocation) { toast("Location is not available in this browser."); return; }
+    if (!navigator.geolocation) {
+      toast("Location is not supported by this browser.");
+      return;
+    }
+    const button = $("locate");
+    button.disabled = true;
+    button.classList.add("locating");
+    button.setAttribute("aria-label", "Finding your location");
     toast("Finding your location…");
     navigator.geolocation.getCurrentPosition((position) => {
       const coordinates = [position.coords.longitude, position.coords.latitude];
+      const accuracy = Number(position.coords.accuracy) || 0;
       state.userPosition = coordinates;
-      map.flyTo({ center: coordinates, zoom: 15, duration: 800 });
-      setTab("nearby");
-      renderTab();
+      setSourceData("user-location", locationFeatures(coordinates, accuracy));
+      button.disabled = false;
+      button.classList.remove("locating");
+      button.classList.add("located");
+      button.setAttribute("aria-label", "Your location");
+      button.title = "Your location · accuracy about " + Math.round(accuracy) + " metres";
+      map.flyTo({ center: coordinates, zoom: Math.max(map.getZoom(), 16), duration: 900 });
+      if (state.activeTab === "nearby") renderTab();
+      toast("Your location is shown on the map · accuracy about " + Math.round(accuracy) + " m.");
     }, (error) => {
-      toast(error.code === 1 ? "Allow location access to find nearby stops." : "Your location could not be determined.");
-    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+      button.disabled = false;
+      button.classList.remove("locating");
+      button.setAttribute("aria-label", "Locate me");
+      const message = error.code === 1
+        ? "Location permission is blocked. Allow location access in your browser settings."
+        : error.code === 3
+          ? "Location request timed out. Try again in a clearer GPS signal."
+          : "Your location could not be determined. Check device location settings.";
+      toast(message);
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
   }
 
   function bindControls() {
