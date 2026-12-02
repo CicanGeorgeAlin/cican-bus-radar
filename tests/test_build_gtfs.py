@@ -81,6 +81,8 @@ class BuildGtfsTests(unittest.TestCase):
             self.assertEqual(len(shapes["features"]), 1)
             self.assertEqual(meta["stops"], 2)
             self.assertEqual(meta["routes"], 1)
+            self.assertEqual(meta["schedule_shards"], 128)
+            self.assertTrue((output / "schedules" / "127.json").exists())
 
     def test_simplifier_keeps_endpoints_and_removes_redundant_points(self):
         points = [
