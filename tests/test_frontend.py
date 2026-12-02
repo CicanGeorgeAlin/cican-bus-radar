@@ -83,7 +83,7 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn("function gtfsServiceTimeEpoch(clock, serviceDate)", source)
         self.assertIn("departureEpoch: gtfsServiceTimeEpoch(item.time, serviceDate)", source)
         self.assertIn(".sort((left, right) => left.departureEpoch - right.departureEpoch)", source)
-        self.assertIn("NEXT DAY", source)
+        self.assertIn(" · NEXT DAY", source)
 
     def test_bus_markers_and_selected_vehicle_follow_highlight(self):
         source = (ROOT / "app.js").read_text(encoding="utf-8")
@@ -119,7 +119,7 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('row.setAttribute("aria-label"', source)
     def test_live_and_scheduled_departure_rows_show_distinct_time_context(self):
         source = (ROOT / "app.js").read_text(encoding="utf-8")
-        self.assertIn('"LIVE PREDICTION · " + safeText(item.operator', source)
+        self.assertIn('\"Predicted \" + clockTime', source)
         self.assertIn("LIVE PREDICTIONS · UPDATED", source)
         self.assertIn("SCHEDULED TIMES · ", source)
         self.assertIn("No live prediction is currently available for this stop", source)
@@ -150,22 +150,3 @@ class FrontendSmokeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-    def test_map_uses_openfreemap_vector_dark_style(self):
-        source = (ROOT / "app.js").read_text(encoding="utf-8")
-        self.assertIn('style: "https://tiles.openfreemap.org/styles/dark"', source)
-        self.assertNotIn("tile.openstreetmap.org", source)
-
-    def test_transport_marker_palette_is_blue_and_yellow(self):
-        source = (ROOT / "app.js").read_text(encoding="utf-8")
-        self.assertIn('"circle-color": "#4d8dff"', source)
-        self.assertIn('"circle-color": "#ffd45c"', source)
-        self.assertNotIn("#20d6a5", source)
-
-    def test_stop_departures_use_dedicated_timetable_rows(self):
-        source = (ROOT / "app.js").read_text(encoding="utf-8")
-        self.assertIn("function makeDepartureRow(", source)
-        self.assertIn('container.appendChild(makeDepartureRow("Route "', source)
-        styles = (ROOT / "styles.css").read_text(encoding="utf-8")
-        self.assertIn(".departure-row{", styles)
-        self.assertIn("body:has(.selected-card:not([hidden])) .bottom-sheet", styles)
