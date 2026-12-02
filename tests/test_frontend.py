@@ -119,7 +119,7 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('row.setAttribute("aria-label"', source)
     def test_live_and_scheduled_departure_rows_show_distinct_time_context(self):
         source = (ROOT / "app.js").read_text(encoding="utf-8")
-        self.assertIn('\"Predicted \" + clockTime', source)
+        self.assertIn('"LIVE PREDICTION · " + safeText(item.operator', source)
         self.assertIn("LIVE PREDICTIONS · UPDATED", source)
         self.assertIn("SCHEDULED TIMES · ", source)
         self.assertIn("No live prediction is currently available for this stop", source)
