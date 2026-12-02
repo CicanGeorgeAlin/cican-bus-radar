@@ -149,6 +149,8 @@ class FrontendSmokeTests(unittest.TestCase):
 
     def test_map_is_full_screen_with_compact_transparent_controls_and_tap_card(self):
         styles = (ROOT / "styles.css").read_text(encoding="utf-8")
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="bottom-sheet" aria-label="Network information" hidden', html)
         self.assertIn(".bottom-sheet{display:none!important}", styles)
         self.assertIn("background:rgba(8,12,13,.48)", styles)
         self.assertIn("backdrop-filter:blur(18px)", styles)
