@@ -235,16 +235,16 @@
       Array.isArray(payload.entity) ? payload.entity.map((entity) => entity.vehicle || entity) : null;
     if (!list) throw new Error("The live vehicle response is not a recognised GTFS-Realtime vehicle feed.");
     return list.map((item) => {
-      const vehicle = item.vehicle || item;
+      const vehicle = (item.vehicle && item.vehicle.position) ? item.vehicle : item;
       const position = vehicle.position || vehicle.vehicle_position || {};
-      const trip = vehicle.trip || vehicle.trip_update?.trip || {};
-      const descriptor = vehicle.vehicle || {};
+      const trip = vehicle.trip || {};
+      const descriptor = vehicle.vehicle || item.vehicle || {};
       const lat = Number(vehicle.lat ?? vehicle.latitude ?? position.latitude);
       const lon = Number(vehicle.lon ?? vehicle.longitude ?? position.longitude);
       return {
         id: safeText(vehicle.id ?? vehicle.vehicle_id ?? descriptor.id ?? item.id, "unknown"),
         route: safeText(vehicle.route ?? vehicle.route_short_name ?? trip.routeId ?? trip.route_id, ""),
-        destination: safeText(vehicle.destination ?? vehicle.headsign ?? trip.tripId ?? trip.trip_id, ""),
+        destination: safeText(vehicle.destination ?? vehicle.headsign, ""),
         operator: safeText(vehicle.operator ?? vehicle.agency_name, "NTA feed"),
         timestamp: Number(vehicle.timestamp ?? vehicle.observed_at ?? position.timestamp ?? 0),
         lat, lon
@@ -476,7 +476,7 @@
           if (relationship === "SKIPPED" || relationship === "NO_DATA") return;
           if (!epoch || epoch < now - 60 || epoch > now + 90 * 60) return;
           departures.push({
-            stop, routeName, epoch, cancelled: relationship === "CANCELED" || relationship === "CANCELLED"
+            stop, routeName, epoch, cancelled: relationship === "CANCELED" || relationship === "CANCELLED" || String(trip.scheduleRelationship ?? trip.schedule_relationship ?? "").toUpperCase() === "CANCELED"
           });
         });
       });
