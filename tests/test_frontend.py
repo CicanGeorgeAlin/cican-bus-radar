@@ -60,7 +60,7 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('GPS SNAPSHOT STALE', source)
         self.assertIn('NO VERIFIED GPS POSITIONS', source)
         self.assertIn('Date.now() - liveStamp <= 7 * 60 * 1000', source)
-        self.assertIn('NTA LIVE PREDICTIONS', source)
+        self.assertIn('LIVE PREDICTIONS · UPDATED', source)
 
     def test_bus_markers_and_selected_vehicle_follow_highlight(self):
         source = (ROOT / "app.js").read_text(encoding="utf-8")
