@@ -48,6 +48,15 @@ jobs:
             echo "GTFS data unchanged; no commit required."
           else
             git commit -m "Refresh official Dublin bus network data"
-            git pull --rebase origin main
-            git push
+            for attempt in 1 2 3 4 5; do
+              git fetch origin main
+              git rebase origin/main
+              if git push origin HEAD:main; then
+                exit 0
+              fi
+              echo "Concurrent main-branch update; retrying push (attempt $attempt/5)."
+              sleep $((attempt * 2))
+            done
+            echo "Unable to publish GTFS data after five attempts."
+            exit 1
           fi
