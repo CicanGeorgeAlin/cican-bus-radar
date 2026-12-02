@@ -771,13 +771,19 @@
       const liveStamp = Date.parse(state.realtimeArrivals?.fetchedAt || "");
       const liveFresh = Number.isFinite(liveStamp) && Date.now() - liveStamp <= 7 * 60 * 1000 && liveStamp <= Date.now() + 60000;
       const servedRoutes = new Set((stop.routes || []).map(String));
-      const rawLiveItems = liveFresh
-        ? (state.realtimeArrivals.arrivalsByStop[String(stop.id)] || state.realtimeArrivals.arrivalsByStop[String(stop.code)] || [])
-        : [];
+      // NTA's stop-indexed snapshot can expose the same physical stop under
+      // its GTFS stop_id and its public stop_code. Read both aliases: an empty
+      // array at one key must not hide valid predictions stored under the other.
+      const arrivalsByStop = liveFresh ? state.realtimeArrivals.arrivalsByStop : {};
+      const rawLiveItems = [
+        ...(Array.isArray(arrivalsByStop[String(stop.id)]) ? arrivalsByStop[String(stop.id)] : []),
+        ...(String(stop.code || "") !== String(stop.id)
+          && Array.isArray(arrivalsByStop[String(stop.code)]) ? arrivalsByStop[String(stop.code)] : [])
+      ];
       const liveSeen = new Set();
       const liveItems = rawLiveItems.filter((item) => {
         const epoch = Number(item.arrivalEpoch);
-        const route = String(item.route || "");
+        const route = String(item.route || "").trim().toUpperCase();
         const operator = String(item.operator || "").toLocaleLowerCase();
         if (!Number.isFinite(epoch) || epoch <= nowEpoch || epoch > nowEpoch + 4 * 3600) return false;
         if (!servedRoutes.has(route) || String(item.routeType || "") !== "3") return false;
