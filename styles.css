@@ -217,3 +217,23 @@ button{color:inherit}
   .selected-meta{gap:5px}
   .meta-chip{font-size:9px;line-height:1.35}
 }
+
+/* Fleet counter — exact unique vehicles with fresh verified GPS */
+.live-fleet{display:flex;align-items:center;gap:7px;min-width:0;padding:7px 10px;border:1px solid rgba(32,214,165,.28);border-radius:12px;background:rgba(5,16,14,.82);backdrop-filter:blur(14px);white-space:nowrap}
+.live-fleet strong{font-size:18px;line-height:1;font-weight:850;font-variant-numeric:tabular-nums;color:#73f0c5}
+.live-fleet span{font-size:8px;font-weight:850;letter-spacing:.13em;color:#d9eee7}
+.live-fleet small{font-size:8px;color:#91aaa0;letter-spacing:.06em}
+@media(max-width:600px){
+ .topbar{gap:8px}
+ .live-fleet{gap:5px;padding:6px 7px;border-radius:10px}
+ .live-fleet strong{font-size:16px}
+ .live-fleet span{font-size:7px;letter-spacing:.08em}
+ .live-fleet small{display:none}
+ .topbar-status{font-size:7px;gap:5px;letter-spacing:.06em;max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media(max-width:370px){
+ .brand{gap:4px}
+ .brand-word{letter-spacing:.16em}
+ .brand-sub{display:none}
+ .topbar-status{max-width:58px}
+}
