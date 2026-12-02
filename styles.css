@@ -377,3 +377,43 @@ html,body,.app{background:#050505}
 @media(prefers-reduced-motion:reduce){
  .bottom-sheet{transition:none}
 }
+
+
+/* Mobile selected-stop experience: use the same full-width map drawer,
+   while retaining the transport-specific stop and timetable content. */
+@media(max-width:849px){
+  .selected-card{
+    top:auto;left:0;right:0;bottom:0;
+    width:100%;max-height:min(58dvh,620px);
+    padding:0 19px calc(14px + env(safe-area-inset-bottom));
+    border:1px solid #383838;border-bottom:0;
+    border-radius:14px 14px 0 0;
+    background:linear-gradient(160deg,#101010 0%,#090909 45%,#050505 100%);
+    box-shadow:0 -12px 50px #0009;
+    backdrop-filter:blur(20px);
+    overflow-y:auto;overscroll-behavior:contain;
+  }
+  .selected-card[hidden]{display:none}
+  .selected-card:before{
+    content:"";display:block;width:32px;height:2px;margin:12px auto 16px;
+    background:#777;
+  }
+  .selected-close{top:22px;right:16px;width:32px;height:32px}
+  .selected-card .eyebrow{font-size:8px;letter-spacing:.2em}
+  .selected-card h2{font:25px/1.08 Georgia,"Times New Roman",serif;font-weight:400;letter-spacing:-.035em}
+  .selected-card #selected-description{font:12px/1.55 Georgia,"Times New Roman",serif;color:#999}
+  .selected-meta{margin-top:12px}
+  .selected-actions{margin-top:12px}
+  .selected-departures{
+    display:block;max-height:31dvh;overflow-y:auto;overscroll-behavior:contain;
+    margin-top:14px;padding-top:10px;border-top:1px solid #292929;
+  }
+  .selected-departures[hidden]{display:none}
+  body:has(.selected-card:not([hidden])) .bottom-sheet{visibility:hidden;pointer-events:none}
+  body:has(.selected-card:not([hidden])) .map-credit{display:none}
+  body:has(.selected-card:not([hidden])) .toast{bottom:calc(min(58dvh,620px) + 12px)}
+}
+@media(min-width:850px){
+  .selected-card{max-height:calc(100vh - 210px);overflow-y:auto}
+  .selected-departures{max-height:36vh;overflow-y:auto}
+}
