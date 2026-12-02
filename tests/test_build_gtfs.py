@@ -17,6 +17,7 @@ class BuildGtfsTests(unittest.TestCase):
             "agency.txt": [
                 ["agency_id", "agency_name"],
                 ["db", "Dublin Bus"],
+                ["ga", "Go-Ahead Ireland"],
             ],
             "calendar.txt": [
                 ["service_id", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "start_date", "end_date"],
@@ -25,11 +26,13 @@ class BuildGtfsTests(unittest.TestCase):
             "routes.txt": [
                 ["route_id", "agency_id", "route_short_name", "route_long_name", "route_type", "route_color", "route_text_color"],
                 ["r16", "db", "16", "Dublin Airport - City Centre", "3", "008060", "FFFFFF"],
+                ["ga1", "ga", "S2", "Go-Ahead example", "3", "000000", "FFFFFF"],
                 ["rail", "db", "R1", "Rail example", "2", "000000", "FFFFFF"],
             ],
             "trips.txt": [
                 ["route_id", "service_id", "trip_id", "shape_id", "direction_id", "trip_headsign"],
                 ["r16", "weekday", "trip16", "shape16", "0", "City Centre"],
+                ["ga1", "weekday", "tripga", "shapeGa", "0", "Go-Ahead example"],
                 ["rail", "weekday", "triprail", "shapeRail", "0", "Rail example"],
             ],
             "stops.txt": [
@@ -42,12 +45,15 @@ class BuildGtfsTests(unittest.TestCase):
                 ["trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence"],
                 ["trip16", "08:00:00", "08:00:00", "s1", "1"],
                 ["trip16", "08:05:00", "08:05:00", "s2", "2"],
+                ["tripga", "08:20:00", "08:20:00", "s1", "3"],
                 ["triprail", "08:10:00", "08:10:00", "s1", "1"],
             ],
             "shapes.txt": [
                 ["shape_id", "shape_pt_lat", "shape_pt_lon", "shape_pt_sequence"],
                 ["shape16", "53.3498", "-6.2603", "1"],
                 ["shape16", "53.3440", "-6.2590", "2"],
+                ["shapeGa", "53.3498", "-6.2603", "1"],
+                ["shapeGa", "53.3440", "-6.2590", "2"],
                 ["shapeRail", "53.3498", "-6.2603", "1"],
                 ["shapeRail", "53.3440", "-6.2590", "2"],
             ],
@@ -81,6 +87,7 @@ class BuildGtfsTests(unittest.TestCase):
             self.assertEqual(len(shapes["features"]), 1)
             self.assertEqual(meta["stops"], 2)
             self.assertEqual(meta["routes"], 1)
+            self.assertEqual(meta["operator_scope"], "Bus Átha Cliath – Dublin Bus only")
             self.assertEqual(meta["schedule_shards"], 128)
             self.assertTrue((output / "schedules" / "127.json").exists())
 
