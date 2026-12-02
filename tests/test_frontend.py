@@ -147,11 +147,13 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('while (state.scheduleShards.size > 3)', source)
         self.assertIn('if (nearby.length > 12) nearby.pop()', source)
 
-    def test_mobile_selected_details_use_full_width_network_drawer(self):
+    def test_map_is_full_screen_with_compact_transparent_controls_and_tap_card(self):
         styles = (ROOT / "styles.css").read_text(encoding="utf-8")
-        self.assertIn(".selected-card:before", styles)
-        self.assertIn("body:has(.selected-card:not([hidden])) .bottom-sheet", styles)
-        self.assertIn("max-height:min(58dvh,620px)", styles)
+        self.assertIn(".bottom-sheet{display:none!important}", styles)
+        self.assertIn("background:rgba(8,12,13,.48)", styles)
+        self.assertIn("backdrop-filter:blur(18px)", styles)
+        self.assertIn("width:min(350px,calc(100% - 24px))", styles)
+        self.assertIn(".selected-card[hidden]{display:none}", styles)
         self.assertIn(".selected-departures{", styles)
 
 
