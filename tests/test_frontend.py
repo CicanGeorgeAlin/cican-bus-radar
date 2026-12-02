@@ -62,6 +62,22 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('Date.now() - liveStamp <= 7 * 60 * 1000', source)
         self.assertIn('NTA LIVE PREDICTIONS', source)
 
+    def test_user_location_has_visible_dot_accuracy_area_and_permission_feedback(self):
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn('map.addSource("user-location"', source)
+        self.assertIn('id: "user-location-dot"', source)
+        self.assertIn('id: "user-accuracy"', source)
+        self.assertIn("locationFeatures(coordinates, accuracy)", source)
+        self.assertIn("maximumAge: 0", source)
+        self.assertIn("Location permission is blocked", source)
+
+    def test_selected_stop_and_departure_popup_have_clear_map_context(self):
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn('map.addSource("selected-stop"', source)
+        self.assertIn('setSourceData("selected-stop"', source)
+        self.assertIn("NTA LIVE PREDICTIONS", source)
+        self.assertIn("TODAY’S SCHEDULE", source)
+        self.assertIn('row.setAttribute("aria-label"', source)
     def test_timetable_downloads_are_small_and_nearby_render_is_bounded(self):
         builder = (ROOT / "scripts" / "build_gtfs.py").read_text(encoding="utf-8")
         source = (ROOT / "app.js").read_text(encoding="utf-8")
