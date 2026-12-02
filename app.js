@@ -370,6 +370,7 @@
     if (!force && now - state.lastLiveFetch < LIVE_INTERVAL) return;
     state.requestBusy = true;
     state.lastLiveFetch = now;
+    const previousArrivalStamp = state.realtimeArrivalsFetchedAt;
     try {
       let payload;
       let fetchedAt;
@@ -397,6 +398,8 @@
         if (!Number.isFinite(fetchedAt) || Date.now() - fetchedAt > 7 * 60 * 1000 || fetchedAt > Date.now() + 60000) {
           state.vehicles = [];
           state.realtimeArrivals = null;
+          state.realtimeArrivalsFetchedAt = 0;
+          if (state.selectedStop) await loadStopDepartures(state.selectedStop, $("selected-departures"));
           setSourceData("buses", emptyFeatureCollection());
           $("bus-count").textContent = "—";
           $("live-fleet-count").textContent = "—";
@@ -416,6 +419,9 @@
         } else {
           state.realtimeArrivals = null;
         }
+      }
+      if (state.selectedStop && state.realtimeArrivalsFetchedAt !== previousArrivalStamp) {
+        await loadStopDepartures(state.selectedStop, $("selected-departures"));
       }
       const vehicles = normaliseVehicleFeed(payload);
       const reportedVehicleCount = Array.isArray(payload?.vehicles) ? payload.vehicles.length :
