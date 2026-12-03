@@ -551,7 +551,7 @@
       modes.length ? modes.map((mode) => mode.charAt(0).toUpperCase() + mode.slice(1)).join(" · ") : "Bus",
       stop.wheelchair === "1" ? "Wheelchair boarding" : "Accessibility not confirmed"];
     if (nearestBus) stopChips.push("Route " + safeText(nearestBus.bus.route) + " · " + (nearestBus.distance < 1 ? Math.round(nearestBus.distance * 1000) + " m" : nearestBus.distance.toFixed(1) + " km") + " away");
-    showSelected("BUS STOP", safeText(stop.name, "Unnamed stop"),
+    showSelected("TRANSIT STOP", safeText(stop.name, "Unnamed stop"),
       "Official scheduled stop. Live arrival predictions are shown only when the real-time feed supplies matching trip information.",
       stopChips,
       [{ label: "Open directions", href: "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(coordinates[1] + "," + coordinates[0]) }]);
