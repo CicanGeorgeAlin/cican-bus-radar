@@ -1,15 +1,16 @@
 {
-  "generated_at": "2026-12-03T11:25:22.865663+00:00",
+  "generated_at": "2026-12-03T11:32:57.139287+00:00",
   "source": "https://www.transportforireland.ie/transitData/Data/GTFS_All.zip",
   "licence": "Creative Commons Attribution 4.0 (CC BY 4.0)",
   "attribution": "Contains Irish Public Sector Data licensed under a Creative Commons Attribution 4.0 International (CC BY 4.0) licence.",
-  "area": "All official stops served by verified Dublin Bus routes",
-  "operator_scope": "Bus \u00c1tha Cliath \u2013 Dublin Bus only",
-  "stops": 4399,
-  "routes": 129,
-  "route_shapes": 239,
-  "route_shape_strategy": "Most frequent shape per route and direction; simplified for mobile rendering",
-  "service_date": "2026-12-03",
-  "scheduled_departures": 438709,
-  "schedule_shards": 128
+  "area": "Greater Dublin catchment and complete trips on routes serving it",
+  "operator_scope": "All GTFS bus, tram, subway and rail operators with services in the Dublin catchment",
+  "stops": 6333,
+  "routes": 376,
+  "route_shapes": 686,
+  "journey_stops": 7154,
+  "journey_patterns": 1420,
+  "scheduled_departures": 644354,
+  "schedule_shards": 128,
+  "service_date": "2026-12-03"
 }
