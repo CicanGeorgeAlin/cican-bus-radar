@@ -535,3 +535,51 @@ html,body,.app{background:#10171a}
   .map-tools{top:64px;right:16px}
   .selected-card{left:16px;bottom:16px;top:auto}
 }
+
+
+/* CICAN multi-modal journey planner */
+.planner-launch{color:#ffe39a;font-size:24px;font-weight:800;border-color:#ffe39a55;background:rgba(28,23,11,.94)}
+.journey-panel{position:absolute;z-index:15;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-height:min(76vh,760px);overflow:auto;padding:18px;border:1px solid rgba(255,255,255,.16);border-radius:22px;background:rgba(8,11,12,.97);backdrop-filter:blur(24px);box-shadow:0 24px 80px #000b}
+.journey-panel[hidden]{display:none}
+.journey-header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.journey-header h2{margin:0;font-size:23px;letter-spacing:-.045em}
+.journey-caption{margin:4px 0 0;color:#9da8a3;font-size:11px}
+.journey-close{width:38px;height:38px;flex:0 0 38px;border:0;border-radius:50%;background:#ffffff12;color:#fff;font-size:25px;cursor:pointer}
+.journey-fields{position:relative;display:grid;grid-template-columns:1fr 34px 1fr;align-items:end;gap:8px;margin-top:18px}
+.journey-fields label{min-width:0;display:grid;gap:7px}
+.journey-fields label span{font-size:9px;font-weight:850;letter-spacing:.17em;color:#aab7b1}
+.journey-fields input{width:100%;min-width:0;height:45px;padding:0 11px;border:1px solid rgba(255,255,255,.15);border-radius:10px;outline:0;background:#ffffff0b;color:#fff;font-size:12px}
+.journey-fields input:focus{border-color:#ffe39a88}
+.journey-swap{height:36px;border:1px solid var(--line);border-radius:9px;background:#ffffff0b;color:#ffe39a;font-size:19px;cursor:pointer}
+.journey-controls{display:flex;gap:8px;margin-top:11px}
+.journey-controls button{height:42px;padding:0 13px;border:1px solid var(--line);border-radius:10px;background:#ffffff0b;color:#e8efeb;font-size:11px;font-weight:750;cursor:pointer}
+.journey-controls #journey-search{margin-left:auto;background:#ffe39a;border-color:#ffe39a;color:#241b08;min-width:135px}
+.journey-controls #journey-search span{margin-left:7px;font-size:16px}
+.journey-results{margin-top:14px}
+.journey-empty{padding:18px 4px;color:#eaf1ed}
+.journey-empty strong{font-size:13px}
+.journey-empty p{margin:6px 0 0;color:#98a49e;font-size:11px;line-height:1.5}
+.journey-result{margin-top:10px;padding:13px;border:1px solid rgba(255,255,255,.12);border-radius:14px;background:linear-gradient(145deg,#ffffff0b,#ffffff04)}
+.journey-result.best{border-color:#ffe39a66}
+.journey-result-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.journey-duration{font-size:24px;font-weight:850;letter-spacing:-.05em;color:#fff}
+.journey-clock{margin-top:3px;font-size:11px;color:#c0cbc5;font-variant-numeric:tabular-nums}
+.journey-badge{padding:5px 8px;border:1px solid #9cebd944;border-radius:20px;background:#9cebd911;color:#a9efdc;font-size:9px;font-weight:850;letter-spacing:.08em}
+.journey-legs{margin-top:12px}
+.journey-leg{display:grid;grid-template-columns:48px 1fr;gap:10px;padding:9px 0;border-top:1px solid #ffffff10}
+.journey-leg-time{font-size:11px;font-weight:800;color:#ffe39a;font-variant-numeric:tabular-nums}
+.journey-leg strong{display:block;font-size:11px;color:#f5f8f6}
+.journey-leg small{display:block;margin-top:4px;font-size:10px;line-height:1.45;color:#9daaa4}
+.journey-walk{color:#b4c0ba}
+.journey-foot{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.journey-foot span{padding:5px 8px;border-radius:20px;background:#ffffff0a;color:#aeb9b3;font-size:9px}
+.journey-attribution{margin:12px 2px 0;color:#78857f;font-size:9px;line-height:1.5}
+@media(min-width:850px){.journey-panel{left:22px;right:auto;bottom:22px;width:460px;max-height:calc(100vh - 110px)}}
+@media(max-width:600px){
+ .planner-launch{width:35px;height:35px}
+ .journey-panel{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));padding:15px;max-height:78vh}
+ .journey-fields{grid-template-columns:1fr 30px 1fr;gap:6px}
+ .journey-fields input{font-size:11px;padding:0 8px}
+ .journey-controls button{font-size:10px;padding:0 10px}
+ .journey-controls #journey-search{min-width:116px}
+}
