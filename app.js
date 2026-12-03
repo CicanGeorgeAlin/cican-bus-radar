@@ -315,7 +315,7 @@
       const descriptor = vehicle.vehicle || item.vehicle || {};
       const routeId = String(vehicle.routeId ?? vehicle.route_id ?? trip.routeId ?? trip.route_id ?? "");
       const route = routeById.get(routeId);
-      const rawTimestamp = Number(vehicle.timestamp ?? vehicle.observed_at ?? position.timestamp ?? 0);
+      const rawTimestamp = Number(vehicle.timestamp ?? vehicle.observed_at ?? position.timestamp ?? item.timestamp ?? item.timestamp_seconds ?? 0);
       const timestamp = rawTimestamp > 1e12 ? rawTimestamp / 1000 : rawTimestamp;
       const lat = Number(vehicle.lat ?? vehicle.latitude ?? position.latitude);
       const lon = Number(vehicle.lon ?? vehicle.longitude ?? position.longitude);
@@ -531,10 +531,10 @@
     if (map.getLayer("route-lines")) map.setFilter("route-lines", null);
     applyLayerVisibility();
     const routes = Array.isArray(stop.routes) ? stop.routes : [];
-    const nearestBus = state.vehicles
-      .filter((bus) => !routes.length || routes.includes(String(bus.route)))
+    const nearestBus = routes.length ? state.vehicles
+      .filter((bus) => routes.includes(String(bus.route)))
       .map((bus) => ({ bus, distance: distanceKm(coordinates, [bus.lon, bus.lat]) }))
-      .sort((a, b) => a.distance - b.distance)[0];
+      .sort((a, b) => a.distance - b.distance)[0] : null;
     const stopChips = ["Stop " + safeText(stop.code || stop.id), routes.length + " routes", stop.wheelchair === "1" ? "Wheelchair boarding" : "Accessibility not confirmed"];
     if (nearestBus) stopChips.push("Route " + safeText(nearestBus.bus.route) + " · " + (nearestBus.distance < 1 ? Math.round(nearestBus.distance * 1000) + " m" : nearestBus.distance.toFixed(1) + " km") + " away");
     showSelected("BUS STOP", safeText(stop.name, "Unnamed stop"),
@@ -758,15 +758,10 @@
     const requestId = ++state.departureRequestId;
     container.innerHTML = '<div class="empty-state"><span class="empty-mark">…</span><div><strong>Loading today’s timetable</strong><p>Reading the official scheduled departures for this stop.</p></div></div>';
     try {
-      if (state.meta?.service_date) {
-        const today = new Intl.DateTimeFormat("en-CA", {
-          timeZone: "Europe/Dublin", year: "numeric", month: "2-digit", day: "2-digit"
-        }).format(new Date());
-        if (today !== state.meta.service_date) {
-          container.innerHTML = '<div class="empty-state"><span class="empty-mark">!</span><div><strong>Today’s timetable is refreshing</strong><p>The published schedule is for ' + safeText(state.meta.service_date) + '. Please check again after the daily official data refresh.</p></div></div>';
-          return;
-        }
-      }
+      const today = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Europe/Dublin", year: "numeric", month: "2-digit", day: "2-digit"
+      }).format(new Date());
+      const scheduleIsCurrent = !state.meta?.service_date || today === state.meta.service_date;
       const nowEpoch = Date.now() / 1000;
       const liveStamp = Date.parse(state.realtimeArrivals?.fetchedAt || "");
       const liveFresh = Number.isFinite(liveStamp) && Date.now() - liveStamp <= 7 * 60 * 1000 && liveStamp <= Date.now() + 60000;
@@ -786,7 +781,7 @@
         const route = String(item.route || "").trim().toUpperCase();
         const operator = String(item.operator || "").toLocaleLowerCase();
         if (!Number.isFinite(epoch) || epoch <= nowEpoch || epoch > nowEpoch + 4 * 3600) return false;
-        if (!servedRoutes.has(route) || String(item.routeType || "") !== "3") return false;
+        if ((servedRoutes.size && !servedRoutes.has(route)) || String(item.routeType || "") !== "3") return false;
         if (!operator.includes("dublin bus") && !operator.includes("bus átha cliath")) return false;
         const key = [route, epoch, item.destination || "", item.tripId || ""].join("|");
         if (liveSeen.has(key)) return false;
@@ -816,6 +811,10 @@
         liveNote.className = "sheet-subtitle";
         liveNote.textContent = "Predictions from the National Transport Authority. Times can change as buses move.";
         container.appendChild(liveNote);
+        return;
+      }
+      if (!scheduleIsCurrent) {
+        container.innerHTML = '<div class="empty-state"><span class="empty-mark">!</span><div><strong>Live arrivals unavailable for this stop</strong><p>No fresh matching NTA prediction is available. The published scheduled timetable is for ' + safeText(state.meta?.service_date || "an earlier service date") + ' and is not shown as today’s timetable.</p></div></div>';
         return;
       }
       const shard = await loadScheduleShard(stop.schedule_shard);
