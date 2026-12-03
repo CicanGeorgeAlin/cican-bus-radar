@@ -17,7 +17,7 @@
     liveMode: "snapshot", realtimeArrivals: null, realtimeArrivalsFetchedAt: 0,
     liveTimer: null, stopDataReady: false, routeDataReady: false, meta: null,
     userPosition: null, expanded: false, requestBusy: false, followVehicleId: null, departureRequestId: 0, searchIndex: [],
-    journeyNetwork: null, journeyPatternsByStop: new Map(), journeyStopMap: new Map(), journeyRouteShards: new Map(), journeyLoading: null
+    journeyNetwork: null, journeyPatternsByStop: new Map(), journeyStopMap: new Map(), journeyRouteShards: new Map(), journeyStopGrid: new Map(), journeyLoading: null
   };
 
   const emptyFeatureCollection = () => ({ type: "FeatureCollection", features: [] });
@@ -1066,6 +1066,12 @@
             code: String(stop[4] || ""), wheelchair: String(stop[5] || "0")
           }]));
           state.journeyPatternsByStop = new Map();
+          state.journeyStopGrid = new Map();
+          state.journeyStopMap.forEach((stop) => {
+            const cell = Math.floor(stop.lat / 0.002) + ":" + Math.floor(stop.lon / 0.002);
+            if (!state.journeyStopGrid.has(cell)) state.journeyStopGrid.set(cell, []);
+            state.journeyStopGrid.get(cell).push(stop);
+          });
           return network;
         })
         .catch((error) => {
@@ -1175,6 +1181,23 @@
     return matches.slice(0, 6).map((stop) => ({ stop, distance: 0 }));
   }
 
+  function journeyNearbyStops(stop, maxMeters = 220) {
+    const latCell = Math.floor(stop.lat / 0.002);
+    const lonCell = Math.floor(stop.lon / 0.002);
+    const nearby = [];
+    for (let latOffset = -1; latOffset <= 1; latOffset += 1) {
+      for (let lonOffset = -1; lonOffset <= 1; lonOffset += 1) {
+        const cell = (latCell + latOffset) + ":" + (lonCell + lonOffset);
+        (state.journeyStopGrid.get(cell) || []).forEach((candidate) => {
+          if (candidate.id === stop.id) return;
+          const distance = journeyDistanceMeters(stop, candidate);
+          if (distance > 20 && distance <= maxMeters) nearby.push({ stop: candidate, distance });
+        });
+      }
+    }
+    return nearby.sort((a, b) => a.distance - b.distance).slice(0, 6);
+  }
+
   function formatJourneyClock(seconds) {
     const total = Math.max(0, Math.floor(Number(seconds) || 0));
     const hours = Math.floor(total / 3600);
@@ -1245,12 +1268,15 @@
             headsign: selectedTrip[1] || route.long_name || "",
             tripId: selectedTrip[2], boardStopId: current.stopId, alightStopId: nextStopId,
             boardName: boardStop.name, alightName: alightStop.name,
+            transferWalkMeters: Number(current.transferWalkMeters || 0),
+            transferFrom: current.transferFrom || "", transferTo: current.transferTo || "",
             departure: selectedDeparture, arrival
           };
           const nextLegs = current.legs.concat(leg);
           const candidate = {
             stopId: nextStopId, time: arrival, legs: nextLegs,
-            walkFromMeters: current.walkFromMeters, walkToMeters: 0
+            walkFromMeters: current.walkFromMeters, walkToMeters: 0,
+            transferWalkMeters: 0, transferFrom: "", transferTo: ""
           };
           const finalDestination = destinationById.get(nextStopId);
           if (finalDestination) {
@@ -1265,9 +1291,19 @@
           }
           if (nextLegs.length < 3) {
             const key = [candidate.stopId, candidate.legs.length, leg.routeId].join("|");
-            if (!best.has(key) || arrival < best.get(key)) {
-              queue.push(candidate);
-            }
+            if (!best.has(key) || arrival < best.get(key)) queue.push(candidate);
+            // GTFS often gives opposite-side platforms or nearby stops separate
+            // IDs. Permit a short, explicit walking transfer between them.
+            journeyNearbyStops(alightStop).forEach(({ stop: transferStop, distance }) => {
+              queue.push({
+                ...candidate,
+                stopId: transferStop.id,
+                time: arrival + Math.ceil(distance / 78) * 60,
+                transferWalkMeters: distance,
+                transferFrom: alightStop.name,
+                transferTo: transferStop.name
+              });
+            });
           }
           expansions += 1;
           if (expansions >= 6500) break;
@@ -1335,7 +1371,15 @@
         row.appendChild(detail);
         legs.appendChild(row);
         if (legIndex < option.legs.length - 1) {
-          appendJourneyText(legs, "div", "journey-leg journey-walk", "↔ Change at " + leg.alightName + " · allow at least 4 minutes");
+          const nextLeg = option.legs[legIndex + 1];
+          if (nextLeg.transferWalkMeters > 20) {
+            appendJourneyText(legs, "div", "journey-leg journey-walk",
+              "↔ Walk " + Math.max(1, Math.ceil(nextLeg.transferWalkMeters / 78)) + " min · " +
+              nextLeg.transferFrom + " → " + nextLeg.transferTo + " · then allow 4 min to board");
+          } else {
+            appendJourneyText(legs, "div", "journey-leg journey-walk",
+              "↔ Change at " + leg.alightName + " · allow at least 4 minutes");
+          }
         }
       });
       if (option.finalWalkMeters > 20) {
