@@ -1,8 +1,10 @@
 import csv
 import importlib.util
+import json
 import tempfile
 import unittest
 import zipfile
+from io import StringIO
 from pathlib import Path
 
 MODULE_PATH = Path(__file__).resolve().parents[1] / "scripts" / "build_gtfs.py"
@@ -18,6 +20,8 @@ class BuildGtfsTests(unittest.TestCase):
                 ["agency_id", "agency_name"],
                 ["db", "Dublin Bus"],
                 ["ga", "Go-Ahead Ireland"],
+                ["luas", "Luas"],
+                ["rail", "Iarnród Éireann"],
             ],
             "calendar.txt": [
                 ["service_id", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "start_date", "end_date"],
@@ -25,48 +29,59 @@ class BuildGtfsTests(unittest.TestCase):
             ],
             "routes.txt": [
                 ["route_id", "agency_id", "route_short_name", "route_long_name", "route_type", "route_color", "route_text_color"],
-                ["r16", "db", "16", "Dublin Airport - City Centre", "3", "008060", "FFFFFF"],
+                ["r16", "db", "16", "Airport - City Centre", "3", "008060", "FFFFFF"],
                 ["ga1", "ga", "S2", "Go-Ahead example", "3", "000000", "FFFFFF"],
-                ["rail", "db", "R1", "Rail example", "2", "000000", "FFFFFF"],
+                ["luas1", "luas", "Green", "Luas Green Line", "0", "00A050", "FFFFFF"],
+                ["rail1", "rail", "DART", "DART", "2", "0077AA", "FFFFFF"],
+                ["outside", "db", "X1", "Outside Dublin", "3", "000000", "FFFFFF"],
             ],
             "trips.txt": [
                 ["route_id", "service_id", "trip_id", "shape_id", "direction_id", "trip_headsign"],
                 ["r16", "weekday", "trip16", "shape16", "0", "City Centre"],
                 ["ga1", "weekday", "tripga", "shapeGa", "0", "Go-Ahead example"],
-                ["rail", "weekday", "triprail", "shapeRail", "0", "Rail example"],
+                ["luas1", "weekday", "tripluas", "shapeLuas", "0", "Broombridge"],
+                ["rail1", "weekday", "triprail", "shapeRail", "0", "Howth"],
+                ["outside", "weekday", "tripoutside", "shapeOutside", "0", "Outside"],
             ],
             "stops.txt": [
                 ["stop_id", "stop_name", "stop_lat", "stop_lon", "stop_code", "wheelchair_boarding"],
                 ["s1", "O'Connell Street", "53.3498", "-6.2603", "1", "1"],
                 ["s2", "College Green", "53.3440", "-6.2590", "2", "0"],
-                ["outside", "Outside Dublin", "51.9", "-8.4", "3", "0"],
+                ["s3", "Parnell", "53.3530", "-6.2650", "3", "1"],
+                ["s4", "Tara Street", "53.3470", "-6.2540", "4", "1"],
+                ["outside", "Outside Dublin", "51.9", "-8.4", "5", "0"],
             ],
             "stop_times.txt": [
                 ["trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence"],
                 ["trip16", "08:00:00", "08:00:00", "s1", "1"],
                 ["trip16", "08:05:00", "08:05:00", "s2", "2"],
-                ["tripga", "08:20:00", "08:20:00", "s1", "3"],
+                ["tripga", "08:20:00", "08:20:00", "s1", "1"],
+                ["tripga", "08:25:00", "08:25:00", "s3", "2"],
+                ["tripluas", "08:30:00", "08:30:00", "s2", "1"],
+                ["tripluas", "08:35:00", "08:35:00", "s3", "2"],
                 ["triprail", "08:10:00", "08:10:00", "s1", "1"],
+                ["triprail", "08:15:00", "08:15:00", "s4", "2"],
+                ["tripoutside", "08:10:00", "08:10:00", "outside", "1"],
             ],
             "shapes.txt": [
                 ["shape_id", "shape_pt_lat", "shape_pt_lon", "shape_pt_sequence"],
                 ["shape16", "53.3498", "-6.2603", "1"],
                 ["shape16", "53.3440", "-6.2590", "2"],
                 ["shapeGa", "53.3498", "-6.2603", "1"],
-                ["shapeGa", "53.3440", "-6.2590", "2"],
+                ["shapeGa", "53.3530", "-6.2650", "2"],
+                ["shapeLuas", "53.3440", "-6.2590", "1"],
+                ["shapeLuas", "53.3530", "-6.2650", "2"],
                 ["shapeRail", "53.3498", "-6.2603", "1"],
-                ["shapeRail", "53.3440", "-6.2590", "2"],
+                ["shapeRail", "53.3470", "-6.2540", "2"],
             ],
         }
         with zipfile.ZipFile(path, "w") as archive:
-            for name, rows in files.items():
-                from io import StringIO
+            for name, records in files.items():
                 buffer = StringIO()
-                writer = csv.writer(buffer)
-                writer.writerows(rows)
+                csv.writer(buffer).writerows(records)
                 archive.writestr(name, buffer.getvalue())
 
-    def test_builds_only_dublin_bus_stops_and_shapes(self):
+    def test_builds_all_local_modes_and_journey_patterns(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             archive = root / "feed.zip"
@@ -74,25 +89,40 @@ class BuildGtfsTests(unittest.TestCase):
             self.make_feed(archive)
             MODULE.build(archive, output)
 
-            import json
             stops = json.loads((output / "stops.json").read_text())
             routes = json.loads((output / "routes.json").read_text())
-            shapes = json.loads((output / "route-shapes.geojson").read_text())
             meta = json.loads((output / "meta.json").read_text())
+            journey = json.loads((output / "journey-network.json").read_text())
+            schedules = json.loads((output / "schedules" / "00.json").read_text())
 
-            self.assertEqual({stop["id"] for stop in stops}, {"s1", "s2"})
-            self.assertEqual(stops[0]["routes"], ["16"])
-            self.assertEqual(len(routes), 1)
-            self.assertEqual(routes[0]["short_name"], "16")
-            self.assertEqual(len(shapes["features"]), 1)
-            self.assertEqual(meta["stops"], 2)
-            self.assertEqual(meta["routes"], 1)
-            self.assertEqual(meta["operator_scope"], "Bus Átha Cliath – Dublin Bus only")
-            self.assertEqual(meta["schedule_shards"], 128)
-            self.assertEqual(meta["scheduled_departures"], 2)
+            self.assertEqual({route["route_id"] for route in routes}, {"r16", "ga1", "luas1", "rail1"})
+            self.assertEqual({route["mode"] for route in routes}, {"bus", "tram", "rail"})
+            self.assertNotIn("outside", {stop["id"] for stop in stops})
+            self.assertEqual(meta["routes"], 4)
+            self.assertEqual(meta["journey_patterns"], 4)
+            self.assertEqual(len(journey["patterns"]), 4)
+            self.assertEqual({pattern["route_id"] for pattern in journey["patterns"]}, {"r16", "ga1", "luas1", "rail1"})
+            self.assertEqual(meta["scheduled_departures"], 7)
+            self.assertTrue(all("agency" in item and "mode" in item for values in schedules.values() for item in values))
             self.assertTrue((output / "schedules" / "127.json").exists())
             self.assertEqual(len({stop["id"] for stop in stops}), len(stops))
-            self.assertTrue(all(-90 <= stop["lat"] <= 90 and -180 <= stop["lon"] <= 180 for stop in stops))
+
+    def test_refuses_to_publish_empty_active_timetable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "feed.zip"
+            output = root / "out"
+            self.make_feed(archive)
+            # Build the fixture with a feed whose calendar is inactive by replacing
+            # the date range before passing it to the builder.
+            with zipfile.ZipFile(archive, "r") as source:
+                entries = {name: source.read(name) for name in source.namelist()}
+            entries["calendar.txt"] = entries["calendar.txt"].replace(b"20260101", b"20270101")
+            with zipfile.ZipFile(archive, "w") as target:
+                for name, content in entries.items():
+                    target.writestr(name, content)
+            with self.assertRaises(RuntimeError):
+                MODULE.build(archive, output)
 
     def test_simplifier_keeps_endpoints_and_removes_redundant_points(self):
         points = [
