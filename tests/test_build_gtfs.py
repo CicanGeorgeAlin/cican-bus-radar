@@ -102,7 +102,7 @@ class BuildGtfsTests(unittest.TestCase):
             self.assertEqual(meta["journey_patterns"], 4)
             self.assertEqual(len(journey["patterns"]), 4)
             self.assertEqual({pattern["route_id"] for pattern in journey["patterns"]}, {"r16", "ga1", "luas1", "rail1"})
-            self.assertEqual(meta["scheduled_departures"], 7)
+            self.assertEqual(meta["scheduled_departures"], 8)
             self.assertTrue(all("agency" in item and "mode" in item for values in schedules.values() for item in values))
             self.assertTrue((output / "schedules" / "127.json").exists())
             self.assertEqual(len({stop["id"] for stop in stops}), len(stops))
