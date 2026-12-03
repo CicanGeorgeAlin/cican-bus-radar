@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import gzip
 import io
 import json
 import sys
@@ -311,17 +312,54 @@ def build(input_zip: Path, output_dir: Path):
             }
             (schedule_dir / (str(shard).zfill(2) + ".json")).write_text(json.dumps(compact, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
-        journey = {
+        # Keep the initial journey index light. Route trip patterns are stored
+        # as individually compressed shards and fetched only when a planner
+        # search reaches a stop served by that route.
+        journey_dir = output_dir / "journey-routes"
+        journey_dir.mkdir(parents=True, exist_ok=True)
+        patterns_by_route = defaultdict(list)
+        stop_routes_index = defaultdict(set)
+        for pattern in patterns:
+            rid = pattern["route_id"]
+            patterns_by_route[rid].append(pattern)
+            for sid in pattern["stops"]:
+                stop_routes_index[sid].add(rid)
+
+        route_shards = {}
+        expected_shards = set()
+        for rid, route_patterns in patterns_by_route.items():
+            filename = hashlib.sha256(rid.encode("utf-8")).hexdigest()[:20] + ".json.gz"
+            expected_shards.add(filename)
+            payload = json.dumps(
+                {"route_id": rid, "patterns": route_patterns},
+                ensure_ascii=False, separators=(",", ":")
+            ).encode("utf-8")
+            with (journey_dir / filename).open("wb") as raw:
+                with gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=8, mtime=0) as compressed:
+                    compressed.write(payload)
+            route_shards[rid] = filename
+
+        for old_shard in journey_dir.glob("*.json.gz"):
+            if old_shard.name not in expected_shards:
+                old_shard.unlink()
+        old_network = output_dir / "journey-network.json"
+        if old_network.exists():
+            old_network.unlink()
+
+        journey_index = {
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "service_date": service_date.isoformat(),
             "bounds": DUBLIN_BOUNDS,
             "stops": journey_stops,
             "routes": {r["route_id"]: r for r in routes_out},
-            "patterns": patterns,
+            "stop_routes": {sid: sorted(rids) for sid, rids in stop_routes_index.items()},
+            "route_shards": route_shards,
             "services": calendars,
             "exceptions": exceptions
         }
-        (output_dir / "journey-network.json").write_text(json.dumps(journey, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        (output_dir / "journey-index.json").write_text(
+            json.dumps(journey_index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+        )
 
         meta = {
             "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -331,7 +369,7 @@ def build(input_zip: Path, output_dir: Path):
             "area": "Greater Dublin catchment and complete trips on routes serving it",
             "operator_scope": "All GTFS bus, tram, subway and rail operators with services in the Dublin catchment",
             "stops": len(stops_out), "routes": len(routes_out), "route_shapes": len(features),
-            "journey_stops": len(journey_stops), "journey_patterns": len(patterns),
+            "journey_stops": len(journey_stops), "journey_patterns": len(patterns), "journey_route_shards": len(route_shards),
             "scheduled_departures": scheduled_count, "schedule_shards": 128,
             "service_date": service_date.isoformat()
         }
