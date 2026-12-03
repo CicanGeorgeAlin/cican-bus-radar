@@ -92,7 +92,7 @@ class BuildGtfsTests(unittest.TestCase):
             stops = json.loads((output / "stops.json").read_text())
             routes = json.loads((output / "routes.json").read_text())
             meta = json.loads((output / "meta.json").read_text())
-            journey = json.loads((output / "journey-network.json").read_text())
+            journey = json.loads((output / "journey-index.json").read_text())
             schedules = json.loads((output / "schedules" / "00.json").read_text())
 
             self.assertEqual({route["route_id"] for route in routes}, {"r16", "ga1", "luas1", "rail1"})
@@ -100,7 +100,15 @@ class BuildGtfsTests(unittest.TestCase):
             self.assertNotIn("outside", {stop["id"] for stop in stops})
             self.assertEqual(meta["routes"], 4)
             self.assertEqual(meta["journey_patterns"], 4)
-            self.assertEqual(len(journey["patterns"]), 4)
+            self.assertEqual(len(journey["route_shards"]), 4)
+            self.assertEqual(set(journey["stop_routes"]["s1"]), {"r16", "ga1", "rail1"})
+            import gzip
+            shard_name = journey["route_shards"]["r16"]
+            with gzip.open(output / "journey-routes" / shard_name, "rt", encoding="utf-8") as stream:
+                route_shard = json.load(stream)
+            self.assertEqual(route_shard["route_id"], "r16")
+            self.assertEqual(len(route_shard["patterns"]), 1)
+            self.assertFalse((output / "journey-network.json").exists())
             self.assertEqual({pattern["route_id"] for pattern in journey["patterns"]}, {"r16", "ga1", "luas1", "rail1"})
             self.assertEqual(meta["scheduled_departures"], 8)
             self.assertTrue(all("agency" in item and "mode" in item for values in schedules.values() for item in values))
