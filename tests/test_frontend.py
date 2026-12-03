@@ -22,6 +22,25 @@ class PageParser(HTMLParser):
 
 
 class FrontendSmokeTests(unittest.TestCase):
+    def test_multi_modal_journey_planner_uses_lazy_compressed_route_shards(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn('id="journey-panel"', html)
+        self.assertIn('id="journey-from"', html)
+        self.assertIn('id="journey-to"', html)
+        self.assertIn('id="journey-date"', html)
+        self.assertIn('id="journey-time"', html)
+        self.assertIn("loadJourneyRoutePatterns", source)
+        self.assertIn("new DecompressionStream(\"gzip\")", source)
+        self.assertIn("journeyConnectionsForStop", source)
+        self.assertIn("await findJourneyOptions", source)
+        self.assertNotIn("network.patterns.forEach", source)
+
+    def test_stop_map_click_rehydrates_canonical_gtfs_stop_record(self):
+        source = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn("Rehydrate the complete stop from the canonical", source)
+        self.assertIn("state.stops.find((stop)", source)
+
     def test_required_interface_ids_are_unique(self):
         parser = PageParser()
         parser.feed((ROOT / "index.html").read_text(encoding="utf-8"))
