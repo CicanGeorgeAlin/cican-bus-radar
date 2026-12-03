@@ -17,7 +17,7 @@
     liveMode: "snapshot", realtimeArrivals: null, realtimeArrivalsFetchedAt: 0,
     liveTimer: null, stopDataReady: false, routeDataReady: false, meta: null,
     userPosition: null, expanded: false, requestBusy: false, followVehicleId: null, departureRequestId: 0, searchIndex: [],
-    journeyNetwork: null, journeyPatternsByStop: new Map(), journeyStopMap: new Map(), journeyLoading: null
+    journeyNetwork: null, journeyPatternsByStop: new Map(), journeyStopMap: new Map(), journeyRouteShards: new Map(), journeyLoading: null
   };
 
   const emptyFeatureCollection = () => ({ type: "FeatureCollection", features: [] });
@@ -1049,23 +1049,15 @@
     if (!state.journeyLoading) {
       state.journeyLoading = getJson("./data/journey-network.json", { cache: "no-store", timeoutMs: 60000 })
         .then((network) => {
-          if (!Array.isArray(network.patterns) || !Array.isArray(network.stops) || !network.routes) {
-            throw new Error("The published journey network has an unexpected format.");
+          if (!Array.isArray(network.stops) || !network.routes || !network.stop_routes || !network.route_shards) {
+            throw new Error("The published journey index has an unexpected format.");
           }
           state.journeyNetwork = network;
           state.journeyStopMap = new Map(network.stops.map((stop) => [String(stop[0]), {
             id: String(stop[0]), name: stop[1], lat: Number(stop[2]), lon: Number(stop[3]),
             code: String(stop[4] || ""), wheelchair: String(stop[5] || "0")
           }]));
-          const index = new Map();
-          network.patterns.forEach((pattern, patternIndex) => {
-            pattern.stops.forEach((stopId, stopIndex) => {
-              const key = String(stopId);
-              if (!index.has(key)) index.set(key, []);
-              index.get(key).push({ patternIndex, stopIndex });
-            });
-          });
-          state.journeyPatternsByStop = index;
+          state.journeyPatternsByStop = new Map();
           return network;
         })
         .catch((error) => {
@@ -1074,6 +1066,43 @@
         });
     }
     return state.journeyLoading;
+  }
+
+  async function loadJourneyRoutePatterns(routeId) {
+    if (state.journeyRouteShards.has(routeId)) return state.journeyRouteShards.get(routeId);
+    const filename = state.journeyNetwork?.route_shards?.[routeId];
+    if (!filename) return [];
+    if (typeof DecompressionStream === "undefined") {
+      throw new Error("This browser does not support compressed journey data. Please update Chrome or use the latest browser.");
+    }
+    const response = await fetch("./data/journey-routes/" + filename, {
+      cache: "no-store",
+      headers: { Accept: "application/gzip, application/octet-stream" }
+    });
+    if (!response.ok) throw new Error("Journey timetable shard could not be loaded (HTTP " + response.status + ").");
+    const compressed = await response.arrayBuffer();
+    const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
+    const payload = await new Response(stream).json();
+    if (!Array.isArray(payload.patterns)) throw new Error("A journey timetable shard has an invalid format.");
+    state.journeyRouteShards.set(routeId, payload.patterns);
+    while (state.journeyRouteShards.size > 28) {
+      state.journeyRouteShards.delete(state.journeyRouteShards.keys().next().value);
+    }
+    return payload.patterns;
+  }
+
+  async function journeyConnectionsForStop(stopId) {
+    if (state.journeyPatternsByStop.has(stopId)) return state.journeyPatternsByStop.get(stopId);
+    const routeIds = state.journeyNetwork?.stop_routes?.[stopId] || [];
+    const routePatterns = await Promise.all(routeIds.map(loadJourneyRoutePatterns));
+    const connections = [];
+    routePatterns.flat().forEach((pattern) => {
+      pattern.stops.forEach((patternStopId, stopIndex) => {
+        if (String(patternStopId) === String(stopId)) connections.push({ pattern, stopIndex });
+      });
+    });
+    state.journeyPatternsByStop.set(stopId, connections);
+    return connections;
   }
 
   function journeyActiveServices(network, dateKey) {
@@ -1146,7 +1175,7 @@
       (hours >= 24 ? " +" + Math.floor(hours / 24) + "d" : "");
   }
 
-  function findJourneyOptions(originCandidates, destinationCandidates, network, activeServices, nowSeconds) {
+  async function findJourneyOptions(originCandidates, destinationCandidates, network, activeServices, nowSeconds) {
     const destinationById = new Map(destinationCandidates.map(({ stop, distance }) => [stop.id, { stop, distance }]));
     const queue = originCandidates.map(({ stop, distance }) => ({
       stopId: stop.id,
@@ -1178,9 +1207,9 @@
       }
       if (current.legs.length >= 3) continue;
 
-      const connections = state.journeyPatternsByStop.get(current.stopId) || [];
+      const connections = await journeyConnectionsForStop(current.stopId);
       for (const connection of connections) {
-        const pattern = network.patterns[connection.patternIndex];
+        const pattern = connection.pattern;
         const route = network.routes[pattern.route_id];
         if (!route) continue;
         const readyAt = current.time + (current.legs.length ? 240 : 0);
@@ -1353,7 +1382,7 @@
       if (dateKey === localDateKey() && nowSeconds < localClockSeconds() - 60) {
         throw new Error("That departure time has already passed. Choose a later time or select Leave now.");
       }
-      const options = findJourneyOptions(origins, destinations, network, active, nowSeconds);
+      const options = await findJourneyOptions(origins, destinations, network, active, nowSeconds);
       renderJourneyOptions(options, nowSeconds);
     } catch (error) {
       console.warn("CICAN journey planner:", error);
