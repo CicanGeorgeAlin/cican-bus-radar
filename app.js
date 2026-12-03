@@ -1339,17 +1339,20 @@
     $("journey-search").disabled = true;
     try {
       const network = await loadJourneyNetwork();
-      const dateKey = localDateKey();
-      if (network.service_date !== dateKey) {
-        throw new Error("The published timetable is for " + network.service_date + ". Today's official timetable refresh has not completed yet.");
-      }
+      const dateKey = $("journey-date").value || localDateKey();
+      const selectedTime = $("journey-time").value;
       const origins = resolveJourneyEndpoint(fromText);
       const destinations = resolveJourneyEndpoint(toText);
       if (!origins.length || !destinations.length) {
         throw new Error("Choose stops from the suggestions list. For your current position, use the location button first.");
       }
       const active = journeyActiveServices(network, dateKey);
-      const nowSeconds = localClockSeconds() + 30;
+      if (!active.size) throw new Error("No active public transport services are published for this date. Try another date.");
+      const timeParts = /^([0-2]\\d):([0-5]\\d)$/.exec(selectedTime || "");
+      const nowSeconds = timeParts ? Number(timeParts[1]) * 3600 + Number(timeParts[2]) * 60 : localClockSeconds() + 30;
+      if (dateKey === localDateKey() && nowSeconds < localClockSeconds() - 60) {
+        throw new Error("That departure time has already passed. Choose a later time or select Leave now.");
+      }
       const options = findJourneyOptions(origins, destinations, network, active, nowSeconds);
       renderJourneyOptions(options, nowSeconds);
     } catch (error) {
@@ -1371,6 +1374,13 @@
     if (state.selectedStop) {
       $("journey-from").value = state.selectedStop.name + " (" + (state.selectedStop.code || state.selectedStop.id) + ")";
     }
+    if (!$("journey-date").value) $("journey-date").value = localDateKey();
+    if (!$("journey-time").value) {
+      $("journey-time").value = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Europe/Dublin", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+      }).format(new Date());
+    }
+    $("journey-date").min = localDateKey();
     const options = $("journey-stop-options");
     options.replaceChildren();
     state.stops.forEach((stop) => {
@@ -1419,6 +1429,11 @@
     $("open-journey").addEventListener("click", openJourneyPlanner);
     $("close-journey").addEventListener("click", () => { $("journey-panel").hidden = true; setTimeout(() => map.resize(), 180); });
     $("journey-search").addEventListener("click", planJourney);
+    $("journey-now").addEventListener("click", () => {
+      $("journey-date").value = localDateKey();
+      const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Dublin", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+      $("journey-time").value = parts;
+    });
     $("journey-use-location").addEventListener("click", () => {
       if (!state.userPosition) {
         locateUser();
