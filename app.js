@@ -191,7 +191,17 @@
     });
     map.on("click", "stop-points", (event) => {
       const feature = event.features && event.features[0];
-      if (feature) showStop(feature.properties, feature.geometry.coordinates);
+      if (!feature) return;
+      // MapLibre may coerce array-valued GeoJSON properties when returning a
+      // rendered feature. Rehydrate the complete stop from the canonical
+      // timetable catalogue so its route associations and shard ID survive.
+      const properties = feature.properties || {};
+      const canonicalStop = state.stops.find((stop) =>
+        String(stop.id) === String(properties.id)
+      ) || state.stops.find((stop) =>
+        properties.code && String(stop.code) === String(properties.code)
+      );
+      showStop(canonicalStop || properties, feature.geometry.coordinates);
     });
     map.on("click", "bus-points", (event) => {
       const feature = event.features && event.features[0];
