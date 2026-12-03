@@ -51,6 +51,8 @@
     </section>
 
     <div class="map-tools">
+    <button class="map-tool planner-launch" id="open-journey" type="button" aria-label="Plan a journey" title="Plan a journey">⇄</button>
+
       <button class="map-tool" id="zoom-in" type="button" aria-label="Zoom in">+</button>
       <button class="map-tool" id="zoom-out" type="button" aria-label="Zoom out">−</button>
       <button class="map-tool compass" id="reset-bearing" type="button" aria-label="Reset map orientation">N</button>
@@ -99,6 +101,26 @@
       </footer>
     </section>
 
+    <section class="journey-panel" id="journey-panel" hidden aria-label="Journey planner">
+      <header class="journey-header">
+        <div><p class="eyebrow">CICAN · DUBLIN TRANSPORT</p><h2>Plan your journey</h2><p class="journey-caption">Bus, Luas and rail connections</p></div>
+        <button class="journey-close" id="close-journey" type="button" aria-label="Close journey planner">×</button>
+      </header>
+      <div class="journey-fields">
+        <label><span>FROM</span><input id="journey-from" list="journey-stop-options" placeholder="Choose origin stop" autocomplete="off"></label>
+        <button class="journey-swap" id="swap-journey" type="button" aria-label="Swap origin and destination">↕</button>
+        <label><span>TO</span><input id="journey-to" list="journey-stop-options" placeholder="Choose destination stop" autocomplete="off"></label>
+        <datalist id="journey-stop-options"></datalist>
+      </div>
+      <div class="journey-controls">
+        <button id="journey-use-location" type="button">⌖ Use my location</button>
+        <button id="journey-search" type="button">Find journeys <span>→</span></button>
+      </div>
+      <div class="journey-results" id="journey-results" aria-live="polite">
+        <div class="journey-empty"><strong>Where would you like to go?</strong><p>Choose two stops to compare available public transport connections.</p></div>
+      </div>
+      <p class="journey-attribution">Scheduled services from official TFI GTFS data. Live delays are shown only when verified real-time information is available.</p>
+    </section>
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
     <div class="map-credit">© OpenStreetMap contributors · TFI / NTA data</div>
   </main>
