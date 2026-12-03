@@ -791,10 +791,18 @@
         const epoch = Number(item.arrivalEpoch);
         const route = String(item.route || "").trim().toUpperCase();
         const operator = String(item.operator || "").toLocaleLowerCase();
+        const routeId = String(item.routeId || item.route_id || "");
+        const matchedRoute = routeId
+          ? state.routes.find((candidate) => String(candidate.route_id) === routeId)
+          : state.routes.find((candidate) =>
+              String(candidate.short_name).toUpperCase() === route &&
+              (!operator || String(candidate.agency || "").toLocaleLowerCase() === operator)
+            );
+        const routeType = Number(item.routeType ?? matchedRoute?.route_type);
         if (!Number.isFinite(epoch) || epoch <= nowEpoch || epoch > nowEpoch + 4 * 3600) return false;
-        if ((servedRoutes.size && !servedRoutes.has(route)) || String(item.routeType || "") !== "3") return false;
-        if (!operator.includes("dublin bus") && !operator.includes("bus átha cliath")) return false;
-        const key = [route, epoch, item.destination || "", item.tripId || ""].join("|");
+        if (!matchedRoute || (servedRoutes.size && !servedRoutes.has(String(matchedRoute.short_name)))) return false;
+        if (![0, 1, 2, 3].includes(routeType)) return false;
+        const key = [routeId || route, epoch, item.destination || "", item.tripId || ""].join("|");
         if (liveSeen.has(key)) return false;
         liveSeen.add(key);
         return true;
