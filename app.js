@@ -16,7 +16,8 @@
     search: "", routeFilter: null, liveEnabled: false, lastLiveFetch: 0, departures: [], lastTripFetch: 0, tripBusy: false, scheduleShards: new Map(), selectedStop: null,
     liveMode: "snapshot", realtimeArrivals: null, realtimeArrivalsFetchedAt: 0,
     liveTimer: null, stopDataReady: false, routeDataReady: false, meta: null,
-    userPosition: null, expanded: false, requestBusy: false, followVehicleId: null, departureRequestId: 0, searchIndex: []
+    userPosition: null, expanded: false, requestBusy: false, followVehicleId: null, departureRequestId: 0, searchIndex: [],
+    journeyNetwork: null, journeyPatternsByStop: new Map(), journeyStopMap: new Map(), journeyLoading: null
   };
 
   const emptyFeatureCollection = () => ({ type: "FeatureCollection", features: [] });
@@ -738,7 +739,7 @@
       state.scheduleShards.set(key, cached);
       return cached;
     }
-    const data = await getJson("./data/schedules/" + key + ".json");
+    const data = await getJson("./data/schedules/" + key + ".json", { cache: "no-store" });
     state.scheduleShards.set(key, data);
     while (state.scheduleShards.size > 3) {
       state.scheduleShards.delete(state.scheduleShards.keys().next().value);
@@ -1028,6 +1029,367 @@
     }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
   }
 
+  function localDateKey() {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Dublin", year: "numeric", month: "2-digit", day: "2-digit"
+    }).format(new Date());
+  }
+
+  function localClockSeconds() {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Dublin", hour: "2-digit", minute: "2-digit",
+      second: "2-digit", hourCycle: "h23"
+    }).formatToParts(new Date());
+    const v = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    return Number(v.hour) * 3600 + Number(v.minute) * 60 + Number(v.second);
+  }
+
+  async function loadJourneyNetwork() {
+    if (state.journeyNetwork) return state.journeyNetwork;
+    if (!state.journeyLoading) {
+      state.journeyLoading = getJson("./data/journey-network.json", { cache: "no-store", timeoutMs: 60000 })
+        .then((network) => {
+          if (!Array.isArray(network.patterns) || !Array.isArray(network.stops) || !network.routes) {
+            throw new Error("The published journey network has an unexpected format.");
+          }
+          state.journeyNetwork = network;
+          state.journeyStopMap = new Map(network.stops.map((stop) => [String(stop[0]), {
+            id: String(stop[0]), name: stop[1], lat: Number(stop[2]), lon: Number(stop[3]),
+            code: String(stop[4] || ""), wheelchair: String(stop[5] || "0")
+          }]));
+          const index = new Map();
+          network.patterns.forEach((pattern, patternIndex) => {
+            pattern.stops.forEach((stopId, stopIndex) => {
+              const key = String(stopId);
+              if (!index.has(key)) index.set(key, []);
+              index.get(key).push({ patternIndex, stopIndex });
+            });
+          });
+          state.journeyPatternsByStop = index;
+          return network;
+        })
+        .catch((error) => {
+          state.journeyLoading = null;
+          throw error;
+        });
+    }
+    return state.journeyLoading;
+  }
+
+  function journeyActiveServices(network, dateKey) {
+    const date = new Date(dateKey + "T12:00:00Z");
+    const weekday = date.getUTCDay() === 0 ? 6 : date.getUTCDay() - 1;
+    const active = new Set();
+    Object.entries(network.services || {}).forEach(([serviceId, calendar]) => {
+      if (calendar.start <= dateKey.replace(/-/g, "") &&
+          calendar.end >= dateKey.replace(/-/g, "") &&
+          Number(calendar.weekdays?.[weekday]) === 1) active.add(serviceId);
+    });
+    (network.exceptions?.[dateKey.replace(/-/g, "")] || []).forEach(([serviceId, type]) => {
+      if (Number(type) === 1) active.add(serviceId);
+      else if (Number(type) === 2) active.delete(serviceId);
+    });
+    return active;
+  }
+
+  function journeyDistanceMeters(a, b) {
+    return distanceKm([a.lon, a.lat], [b.lon, b.lat]) * 1000;
+  }
+
+  function journeyNearestStops(point, maxMeters = 1400, limit = 5) {
+    const results = [];
+    state.journeyStopMap.forEach((stop) => {
+      const distance = journeyDistanceMeters(point, stop);
+      if (distance > maxMeters) return;
+      results.push({ stop, distance });
+    });
+    results.sort((a, b) => a.distance - b.distance);
+    return results.slice(0, limit);
+  }
+
+  function resolveJourneyEndpoint(value, locationAllowed = false) {
+    const input = String(value || "").trim();
+    if (!input) return [];
+    if (/^(my location|current location)$/i.test(input)) {
+      if (!state.userPosition) return [];
+      return journeyNearestStops({ lon: state.userPosition[0], lat: state.userPosition[1] }, 1600, 6);
+    }
+    const codeMatch = input.match(/\(([^()]*)\)\s*$/);
+    const lookup = (codeMatch ? codeMatch[1] : input).trim().toLocaleLowerCase();
+    let matches = [];
+    state.journeyStopMap.forEach((stop) => {
+      if (stop.id.toLocaleLowerCase() === lookup || stop.code.toLocaleLowerCase() === lookup ||
+          stop.name.toLocaleLowerCase() === lookup) matches.push(stop);
+    });
+    if (!matches.length) {
+      state.journeyStopMap.forEach((stop) => {
+        if (stop.name.toLocaleLowerCase().includes(lookup) || stop.code.toLocaleLowerCase().includes(lookup)) matches.push(stop);
+      });
+    }
+    if (locationAllowed && state.userPosition) {
+      matches.sort((a, b) => journeyDistanceMeters(
+        { lon: state.userPosition[0], lat: state.userPosition[1] }, a
+      ) - journeyDistanceMeters({ lon: state.userPosition[0], lat: state.userPosition[1] }, b));
+    } else {
+      matches.sort((a, b) => journeyDistanceMeters(
+        { lon: map.getCenter().lng, lat: map.getCenter().lat }, a
+      ) - journeyDistanceMeters({ lon: map.getCenter().lng, lat: map.getCenter().lat }, b));
+    }
+    return matches.slice(0, 6).map((stop) => ({ stop, distance: 0 }));
+  }
+
+  function formatJourneyClock(seconds) {
+    const total = Math.max(0, Math.floor(Number(seconds) || 0));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    return String(hours % 24).padStart(2, "0") + ":" + String(minutes).padStart(2, "0") +
+      (hours >= 24 ? " +" + Math.floor(hours / 24) + "d" : "");
+  }
+
+  function findJourneyOptions(originCandidates, destinationCandidates, network, activeServices, nowSeconds) {
+    const destinationById = new Map(destinationCandidates.map(({ stop, distance }) => [stop.id, { stop, distance }]));
+    const queue = originCandidates.map(({ stop, distance }) => ({
+      stopId: stop.id,
+      time: nowSeconds + Math.ceil(distance / 78) * 60,
+      legs: [],
+      walkFromMeters: distance,
+      walkToMeters: 0
+    }));
+    const best = new Map();
+    const found = new Map();
+    let expansions = 0;
+
+    while (queue.length && expansions < 6500) {
+      queue.sort((a, b) => b.time - a.time);
+      const current = queue.pop();
+      const lastLeg = current.legs[current.legs.length - 1];
+      const transfers = Math.max(0, current.legs.length - 1);
+      const stateKey = [current.stopId, current.legs.length, lastLeg?.routeId || "start"].join("|");
+      if (best.has(stateKey) && best.get(stateKey) <= current.time) continue;
+      best.set(stateKey, current.time);
+
+      const destination = destinationById.get(current.stopId);
+      if (destination && current.legs.length) {
+        const finalWalk = Math.ceil(destination.distance / 78) * 60;
+        const arrival = current.time + finalWalk;
+        const signature = current.legs.map((leg) => leg.routeId + ":" + leg.boardStopId).join(">");
+        const option = { ...current, finalWalkMeters: destination.distance, arrival, duration: Math.ceil((arrival - nowSeconds) / 60), signature };
+        if (!found.has(signature) || found.get(signature).arrival > arrival) found.set(signature, option);
+      }
+      if (current.legs.length >= 3) continue;
+
+      const connections = state.journeyPatternsByStop.get(current.stopId) || [];
+      for (const connection of connections) {
+        const pattern = network.patterns[connection.patternIndex];
+        const route = network.routes[pattern.route_id];
+        if (!route) continue;
+        const readyAt = current.time + (current.legs.length ? 240 : 0);
+        let selectedTrip = null;
+        let selectedDeparture = Infinity;
+        for (const trip of pattern.trips) {
+          if (!activeServices.has(String(trip[0]))) continue;
+          const departure = Number(trip[3]?.[connection.stopIndex]);
+          if (!Number.isFinite(departure) || departure < readyAt || departure >= selectedDeparture) continue;
+          selectedTrip = trip;
+          selectedDeparture = departure;
+        }
+        if (!selectedTrip) continue;
+
+        for (let nextIndex = connection.stopIndex + 1; nextIndex < pattern.stops.length; nextIndex += 1) {
+          const nextStopId = String(pattern.stops[nextIndex]);
+          const arrival = Number(selectedTrip[4]?.[nextIndex]);
+          if (!Number.isFinite(arrival) || arrival <= selectedDeparture) continue;
+          const boardStop = state.journeyStopMap.get(current.stopId);
+          const alightStop = state.journeyStopMap.get(nextStopId);
+          if (!boardStop || !alightStop) continue;
+          const leg = {
+            routeId: pattern.route_id, route: route.short_name, agency: route.agency,
+            mode: route.mode, color: "#" + String(route.color || "16A085").replace(/^#/, ""),
+            headsign: selectedTrip[1] || route.long_name || "",
+            tripId: selectedTrip[2], boardStopId: current.stopId, alightStopId: nextStopId,
+            boardName: boardStop.name, alightName: alightStop.name,
+            departure: selectedDeparture, arrival
+          };
+          const nextLegs = current.legs.concat(leg);
+          const candidate = {
+            stopId: nextStopId, time: arrival, legs: nextLegs,
+            walkFromMeters: current.walkFromMeters, walkToMeters: 0
+          };
+          const finalDestination = destinationById.get(nextStopId);
+          if (finalDestination) {
+            const finalWalk = Math.ceil(finalDestination.distance / 78) * 60;
+            const totalArrival = arrival + finalWalk;
+            const signature = nextLegs.map((item) => item.routeId + ":" + item.boardStopId).join(">");
+            const option = {
+              ...candidate, finalWalkMeters: finalDestination.distance,
+              arrival: totalArrival, duration: Math.ceil((totalArrival - nowSeconds) / 60), signature
+            };
+            if (!found.has(signature) || found.get(signature).arrival > totalArrival) found.set(signature, option);
+          }
+          if (nextLegs.length < 3) {
+            const key = [candidate.stopId, candidate.legs.length, leg.routeId].join("|");
+            if (!best.has(key) || arrival < best.get(key)) {
+              queue.push(candidate);
+            }
+          }
+          expansions += 1;
+          if (expansions >= 6500) break;
+        }
+        if (expansions >= 6500) break;
+      }
+    }
+    return Array.from(found.values()).sort((a, b) => a.arrival - b.arrival)
+      .filter((option, index, list) => list.findIndex((other) =>
+        other.legs.map((leg) => leg.routeId).join("|") === option.legs.map((leg) => leg.routeId).join("|")
+      ) === index).slice(0, 3);
+  }
+
+  function appendJourneyText(parent, tag, className, value) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    node.textContent = value;
+    parent.appendChild(node);
+    return node;
+  }
+
+  function renderJourneyOptions(options, nowSeconds) {
+    const container = $("journey-results");
+    container.replaceChildren();
+    if (!options.length) {
+      const empty = document.createElement("div");
+      empty.className = "journey-empty";
+      appendJourneyText(empty, "strong", "", "No scheduled connection found");
+      appendJourneyText(empty, "p", "", "Try a nearby stop or a different destination. The planner only returns journeys supported by the published timetable.");
+      container.appendChild(empty);
+      return;
+    }
+    options.forEach((option, index) => {
+      const card = document.createElement("article");
+      card.className = "journey-result" + (index === 0 ? " best" : "");
+      const top = document.createElement("div");
+      top.className = "journey-result-top";
+      const times = document.createElement("div");
+      appendJourneyText(times, "div", "journey-duration", option.duration + " min");
+      appendJourneyText(times, "div", "journey-clock",
+        formatJourneyClock(nowSeconds) + " → " + formatJourneyClock(option.arrival));
+      top.appendChild(times);
+      const badge = appendJourneyText(top, "span", "journey-badge",
+        option.legs.length === 1 ? "DIRECT" : (option.legs.length - 1) + " TRANSFER" + (option.legs.length > 2 ? "S" : ""));
+      card.appendChild(top);
+      const legs = document.createElement("div");
+      legs.className = "journey-legs";
+      if (option.walkFromMeters > 20) {
+        const walk = document.createElement("div");
+        walk.className = "journey-leg journey-walk";
+        appendJourneyText(walk, "div", "journey-leg-time", Math.max(1, Math.ceil(option.walkFromMeters / 78)) + "m");
+        const detail = document.createElement("div");
+        appendJourneyText(detail, "strong", "", "Walk to " + option.legs[0].boardName);
+        appendJourneyText(detail, "small", "", Math.round(option.walkFromMeters) + " metres");
+        walk.appendChild(detail);
+        legs.appendChild(walk);
+      }
+      option.legs.forEach((leg, legIndex) => {
+        const row = document.createElement("div");
+        row.className = "journey-leg";
+        appendJourneyText(row, "div", "journey-leg-time", formatJourneyClock(leg.departure));
+        const detail = document.createElement("div");
+        appendJourneyText(detail, "strong", "", leg.mode.toUpperCase() + " · " + leg.route + " · " + leg.headsign);
+        appendJourneyText(detail, "small", "", "Board " + leg.boardName + " → " + leg.alightName + " · Arrive " + formatJourneyClock(leg.arrival) + " · " + leg.agency);
+        row.appendChild(detail);
+        legs.appendChild(row);
+        if (legIndex < option.legs.length - 1) {
+          appendJourneyText(legs, "div", "journey-leg journey-walk", "↔ Change at " + leg.alightName + " · allow at least 4 minutes");
+        }
+      });
+      if (option.finalWalkMeters > 20) {
+        const walk = document.createElement("div");
+        walk.className = "journey-leg journey-walk";
+        appendJourneyText(walk, "div", "journey-leg-time", Math.max(1, Math.ceil(option.finalWalkMeters / 78)) + "m");
+        const detail = document.createElement("div");
+        appendJourneyText(detail, "strong", "", "Walk to destination");
+        appendJourneyText(detail, "small", "", Math.round(option.finalWalkMeters) + " metres");
+        walk.appendChild(detail);
+        legs.appendChild(walk);
+      }
+      card.appendChild(legs);
+      const foot = document.createElement("div");
+      foot.className = "journey-foot";
+      appendJourneyText(foot, "span", "", option.legs.length + " service" + (option.legs.length === 1 ? "" : "s"));
+      appendJourneyText(foot, "span", "", "Scheduled timetable");
+      card.appendChild(foot);
+      card.addEventListener("click", () => {
+        const first = option.legs[0];
+        const stop = state.journeyStopMap.get(first.boardStopId);
+        if (stop) map.easeTo({ center: [stop.lon, stop.lat], zoom: Math.max(map.getZoom(), 14), duration: 500 });
+        if (first.routeId) selectRoute(first.routeId);
+      });
+      container.appendChild(card);
+    });
+  }
+
+  async function planJourney() {
+    const container = $("journey-results");
+    const fromText = $("journey-from").value;
+    const toText = $("journey-to").value;
+    if (!fromText.trim() || !toText.trim()) {
+      container.innerHTML = '<div class="journey-empty"><strong>Choose an origin and destination</strong><p>Enter two stop names or use your current location as the origin.</p></div>';
+      return;
+    }
+    container.innerHTML = '<div class="journey-empty"><strong>Finding connections…</strong><p>Checking official trips, transfer points and scheduled times.</p></div>';
+    $("journey-search").disabled = true;
+    try {
+      const network = await loadJourneyNetwork();
+      const dateKey = localDateKey();
+      if (network.service_date !== dateKey) {
+        throw new Error("The published timetable is for " + network.service_date + ". Today's official timetable refresh has not completed yet.");
+      }
+      const origins = resolveJourneyEndpoint(fromText);
+      const destinations = resolveJourneyEndpoint(toText);
+      if (!origins.length || !destinations.length) {
+        throw new Error("Choose stops from the suggestions list. For your current position, use the location button first.");
+      }
+      const active = journeyActiveServices(network, dateKey);
+      const nowSeconds = localClockSeconds() + 30;
+      const options = findJourneyOptions(origins, destinations, network, active, nowSeconds);
+      renderJourneyOptions(options, nowSeconds);
+    } catch (error) {
+      console.warn("CICAN journey planner:", error);
+      container.innerHTML = "";
+      const empty = document.createElement("div");
+      empty.className = "journey-empty";
+      appendJourneyText(empty, "strong", "", "Journey planner unavailable");
+      appendJourneyText(empty, "p", "", error.message || "The official journey data could not be loaded. Please try again.");
+      container.appendChild(empty);
+    } finally {
+      $("journey-search").disabled = false;
+    }
+  }
+
+  async function openJourneyPlanner() {
+    $("selected-card").hidden = true;
+    $("journey-panel").hidden = false;
+    if (state.selectedStop) {
+      $("journey-from").value = state.selectedStop.name + " (" + (state.selectedStop.code || state.selectedStop.id) + ")";
+    }
+    const options = $("journey-stop-options");
+    options.replaceChildren();
+    state.stops.forEach((stop) => {
+      const option = document.createElement("option");
+      option.value = stop.name + " (" + (stop.code || stop.id) + ")";
+      options.appendChild(option);
+    });
+    if (!state.journeyNetwork) {
+      $("journey-results").innerHTML = '<div class="journey-empty"><strong>Preparing the journey network…</strong><p>Loading official bus, Luas and rail connections.</p></div>';
+      try {
+        await loadJourneyNetwork();
+        $("journey-results").innerHTML = '<div class="journey-empty"><strong>Network ready</strong><p>Choose your destination to find available connections.</p></div>';
+      } catch (error) {
+        $("journey-results").innerHTML = '<div class="journey-empty"><strong>Journey network not published yet</strong><p>The daily data build must complete before multi-leg planning is available.</p></div>';
+      }
+    }
+    setTimeout(() => map.resize(), 180);
+  }
+
   function bindControls() {
     document.querySelectorAll(".layer-button").forEach((button) => {
       button.addEventListener("click", () => {
@@ -1052,6 +1414,25 @@
       $("clear-search").hidden = true;
       renderSearch();
       $("search").focus();
+    });
+
+    $("open-journey").addEventListener("click", openJourneyPlanner);
+    $("close-journey").addEventListener("click", () => { $("journey-panel").hidden = true; setTimeout(() => map.resize(), 180); });
+    $("journey-search").addEventListener("click", planJourney);
+    $("journey-use-location").addEventListener("click", () => {
+      if (!state.userPosition) {
+        locateUser();
+        const checkLocation = () => {
+          if (state.userPosition) $("journey-from").value = "My location";
+          else if ($("locate").disabled) setTimeout(checkLocation, 250);
+        };
+        setTimeout(checkLocation, 250);
+      } else $("journey-from").value = "My location";
+    });
+    $("swap-journey").addEventListener("click", () => {
+      const from = $("journey-from").value;
+      $("journey-from").value = $("journey-to").value;
+      $("journey-to").value = from;
     });
     $("locate").addEventListener("click", locateUser);
     $("zoom-in").addEventListener("click", () => map.zoomIn({ duration: 250 }));
@@ -1078,6 +1459,7 @@
         event.preventDefault(); $("search").focus();
       }
       if (event.key === "Escape") {
+        $("journey-panel").hidden = true;
         $("search-results").hidden = true;
         $("selected-card").hidden = true;
         state.selectedStop = null;
