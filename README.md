@@ -14,7 +14,9 @@ The website is the primary product. It follows the map-first interaction model e
 - Search across official Dublin Bus stops, routes and available live vehicles.
 - Clustered stop markers to keep the map responsive at city scale.
 - Route geometry is simplified and loaded only when a route is selected, keeping initial mobile downloads small.
-- Nearby stop list, route catalogue, official scheduled departures and fresh NTA arrival predictions at supported stops.
+- Nearby stop list, multi-operator route catalogue, official scheduled departures and fresh NTA arrival predictions where the authenticated feed supplies them.
+- Google Maps-style journey planning for the Greater Dublin catchment, including bus, Luas and rail legs, scheduled departures, walking access and up to two transfers.
+- Date and leave-time selection, with service calendars and exception dates evaluated from the official GTFS feed.
 - Location button, zoom controls and route/stop detail cards.
 - Live vehicle positions use the authenticated NTA Worker when configured, with a fallback to the verified public snapshots published by the original CICAN BUS feed pipeline.
 - Live refresh is quota-conscious, avoids overlapping requests and pauses while the page is hidden.
@@ -27,15 +29,17 @@ The daily data workflow downloads the official TFI GTFS Schedule archive:
 
 https://www.transportforireland.ie/transitData/Data/GTFS_All.zip
 
-The builder in `scripts/build_gtfs.py` uses the official TFI `GTFS_Realtime.zip` static archive, matching the stop, route and trip identifiers used by the NTA real-time pipeline. It filters to Bus Átha Cliath – Dublin Bus and extracts every unique stop served by those routes, with official stop coordinates copied unchanged from `stops.txt`; it does not clip the operator network to an arbitrary map bounding box. It also builds the active service-day schedule and refuses to publish if that schedule is empty. Geometry is simplified and timetable data is partitioned into 128 stop shards to keep each stop lookup small:
+The builder in `scripts/build_gtfs.py` uses the official TFI `GTFS_All.zip` static schedule archive. It includes bus, tram, subway and rail routes that serve the Greater Dublin catchment, and retains complete trip stop sequences for those routes so journeys can continue beyond the local boundary. Official stop coordinates are copied unchanged from `stops.txt`. It builds the active-day departure timetable and a date-aware journey index. Stop departures are partitioned into 128 shards. Journey route patterns are stored in individually gzip-compressed route shards and loaded on demand, avoiding a large monolithic download:
 
 - `data/stops.json`
 - `data/routes.json`
 - `data/route-shapes.geojson` (simplified route variants, fetched on demand)
 - `data/schedules/00.json` through `data/schedules/127.json` (128 compact timetable partitions, fetched only when a stop is opened)
+- `data/journey-index.json` (stop-to-route lookup, route metadata, service calendars and journey stop coordinates)
+- `data/journey-routes/*.json.gz` (compressed route-pattern and trip schedules, fetched only when a journey search reaches that route)
 - `data/meta.json`
 
-The workflow runs daily and can also be started manually from GitHub Actions. A build is rejected if the official feed produces zero active scheduled departures, preventing an empty timetable from silently replacing a valid one. A small regression test suite runs before each build. Static schedule data describes planned service and geography; it is not proof that a vehicle is operating. The service date is published in `data/meta.json` and the site refuses to show a stale day's schedule as today's timetable.
+The workflow runs daily and can also be started manually from GitHub Actions. A build is rejected if the official feed produces zero active scheduled departures, preventing an empty timetable from silently replacing a valid one. A small regression test suite runs before each build. Static schedule data describes planned service and geography; it is not proof that a vehicle is operating. Journey options are timetable-based estimates and do not claim live delay adjustments unless the matching real-time feed provides verified data. The service date is published in `data/meta.json` and the site refuses to show a stale day's schedule as today's timetable.
 
 ### Real-time data
 
