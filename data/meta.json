@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-04T13:35:16.830532+00:00",
+  "generated_at": "2026-12-05T09:08:50.668196+00:00",
   "source": "https://www.transportforireland.ie/transitData/Data/GTFS_All.zip",
   "licence": "Creative Commons Attribution 4.0 (CC BY 4.0)",
   "attribution": "Contains Irish Public Sector Data licensed under a Creative Commons Attribution 4.0 International (CC BY 4.0) licence.",
@@ -9,9 +9,9 @@
   "routes": 376,
   "route_shapes": 686,
   "journey_stops": 7154,
-  "journey_patterns": 1424,
+  "journey_patterns": 1417,
   "journey_route_shards": 376,
-  "scheduled_departures": 644526,
+  "scheduled_departures": 522203,
   "schedule_shards": 128,
-  "service_date": "2026-12-04"
+  "service_date": "2026-12-05"
 }
