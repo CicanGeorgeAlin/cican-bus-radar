@@ -1,17 +1,17 @@
 {
-  "generated_at": "2026-12-08T11:55:02.491213+00:00",
+  "generated_at": "2026-12-09T12:50:52.652910+00:00",
   "source": "https://www.transportforireland.ie/transitData/Data/GTFS_All.zip",
   "licence": "Creative Commons Attribution 4.0 (CC BY 4.0)",
   "attribution": "Contains Irish Public Sector Data licensed under a Creative Commons Attribution 4.0 International (CC BY 4.0) licence.",
   "area": "Greater Dublin catchment and complete trips on routes serving it",
   "operator_scope": "All GTFS bus, tram, subway and rail operators with services in the Dublin catchment",
-  "stops": 6331,
+  "stops": 6332,
   "routes": 374,
   "route_shapes": 683,
-  "journey_stops": 7152,
+  "journey_stops": 7153,
   "journey_patterns": 1386,
   "journey_route_shards": 374,
-  "scheduled_departures": 643854,
+  "scheduled_departures": 643860,
   "schedule_shards": 128,
-  "service_date": "2026-12-08"
+  "service_date": "2026-12-09"
 }
